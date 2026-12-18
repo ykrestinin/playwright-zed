@@ -405,6 +405,102 @@ selected in Elements, `playwright.$('#id')`, `playwright.$$('li')`,
 `playwright.ariaSnapshot()`. Playwright prefers user-facing locators, so
 `generateLocator` answers `getByText('3')` rather than `#sum` for `<p id="sum">3</p>`.
 
+### Task examples
+
+A fuller `tasks.json` to copy into `.zed/tasks.json` of your project (next to
+`playwright.config.*`) or into `~/.config/zed/tasks.json`. Every task whose command is
+`npx playwright test` also gets a **debug:** entry, except the ones with `--ui` or
+`--debug`. Tasks with `tags` are offered at a test line (▷ and `ctrl-.`); the others are in
+the `task: spawn` picker (run `task: spawn` from the command palette, `cmd-shift-p`).
+
+```json
+[
+  {
+    "label": "Playwright CLI: test at cursor",
+    "command": "npx",
+    "args": ["playwright", "test", "$ZED_FILE:$ZED_ROW"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "tags": ["js-test", "ts-test", "tsx-test"]
+  },
+  {
+    "label": "Playwright CLI: test at cursor (headed)",
+    "command": "npx",
+    "args": ["playwright", "test", "$ZED_FILE:$ZED_ROW", "--headed"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "tags": ["js-test", "ts-test", "tsx-test"]
+  },
+  {
+    "label": "Playwright CLI: test at cursor (chromium only)",
+    "command": "npx",
+    "args": ["playwright", "test", "$ZED_FILE:$ZED_ROW", "--project=chromium"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "tags": ["js-test", "ts-test", "tsx-test"]
+  },
+  {
+    "label": "Playwright CLI: test at cursor (with trace)",
+    "command": "npx",
+    "args": ["playwright", "test", "$ZED_FILE:$ZED_ROW", "--trace", "on"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "tags": ["js-test", "ts-test", "tsx-test"]
+  },
+  {
+    "label": "Playwright CLI: current file",
+    "command": "npx",
+    "args": ["playwright", "test", "$ZED_FILE"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "Playwright CLI: tests matching selection",
+    "command": "npx",
+    "args": ["playwright", "test", "--grep", "$ZED_SELECTED_TEXT"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "Playwright CLI: last failed",
+    "command": "npx",
+    "args": ["playwright", "test", "--last-failed"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "Playwright CLI: all tests",
+    "command": "npx",
+    "args": ["playwright", "test"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "Playwright CLI: UI mode",
+    "command": "npx",
+    "args": ["playwright", "test", "--ui"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": true
+  },
+  {
+    "label": "Playwright CLI: show HTML report",
+    "command": "npx",
+    "args": ["playwright", "show-report"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": true
+  },
+  {
+    "label": "Playwright CLI: record new test (codegen)",
+    "command": "npx",
+    "args": ["playwright", "codegen"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": true
+  }
+]
+```
+
+Notes:
+
+- `--project=chromium` takes a project name from your `playwright.config.*`; the
+  extension's project picker does not reach tasks.
+- **Playwright CLI: tests matching selection** is listed only while text is selected, and
+  works best with a test title or a tag such as `@smoke`.
+- `--last-failed` needs Playwright 1.44 or newer.
+- UI mode, the HTML report and codegen keep running until you close their window, hence
+  `use_new_terminal`.
+
 ### Snippets
 
 Type the prefix in a TypeScript, TSX or JavaScript file and pick the snippet from the
