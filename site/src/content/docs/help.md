@@ -35,7 +35,7 @@ will offer it:
 ```json
 [
   {
-    "label": "Playwright: Run test at cursor with CLI output",
+    "label": "Playwright CLI: test at cursor",
     "command": "npx",
     "args": ["playwright", "test", "$ZED_FILE:$ZED_ROW"],
     "cwd": "$ZED_WORKTREE_ROOT",

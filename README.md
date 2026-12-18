@@ -233,6 +233,26 @@ Notes:
   the very same spot still shows the old `[x]` marks; move the cursor (another line is
   enough) and the menu is refetched with the current state.
 
+### Three ways to run a test
+
+The `ctrl-.` menu can hold entries from two sources: the extension's language server
+(**Playwright: …**) and Zed tasks from your `tasks.json` (**Playwright CLI: …** with the
+tasks from [Debugging with breakpoints](#debugging-with-breakpoints)). They run the same
+test differently:
+
+| Where | What runs it | What you get |
+| --- | --- | --- |
+| **▶ Run test** / **▶ Run describe** lens above the test | the extension | headless run; results as a notification, error markers on failing lines, step labels, traces; uses the selected projects |
+| `ctrl-.` → **Playwright: Run test at cursor** | the extension | the same as the lens, from the menu |
+| ▷ left of the line numbers, `ctrl-.` or `task: spawn` → **Playwright CLI: test at cursor** | a Zed task: plain `npx playwright test <file>:<line>` | Playwright's own output in Zed's terminal; no markers, step labels or traces; every project of the config unless the task passes `--project` |
+| the same menus → **debug: Playwright CLI: test at cursor** | the task under Zed's JavaScript debugger | breakpoints; see [Debugging with breakpoints](#debugging-with-breakpoints) |
+
+For everyday runs use the lens or the **Playwright:** actions. The tasks are there for
+debugging and for a real terminal. The ▷ button shows tasks only, so the project picker and
+the other **Playwright:** actions are in `ctrl-.`, not behind ▷. Zed lists a task and its
+**debug:** variant side by side and an extension's language server cannot start a debug
+session, so this split cannot be folded into one entry.
+
 ### Projects
 
 Playwright runs each test once per project of your `playwright.config.*`, and most projects
@@ -340,19 +360,21 @@ settings block in [Settings](#settings) and applies until you toggle the option 
 
 Debugging goes through Zed tasks: the extension adds a **debug:** variant to every task
 whose command is `npx playwright test …`, and Zed's built-in JavaScript debugger runs it.
-Add these tasks to `~/.config/zed/tasks.json` (or to `.zed/tasks.json` in your project):
+Add these tasks to `~/.config/zed/tasks.json` (or to `.zed/tasks.json` in your project).
+The `Playwright CLI:` prefix keeps them apart from the extension's own `Playwright:`
+actions in the `ctrl-.` menu (see [Three ways to run a test](#three-ways-to-run-a-test)):
 
 ```json
 [
   {
-    "label": "Playwright: test at cursor",
+    "label": "Playwright CLI: test at cursor",
     "command": "npx",
     "args": ["playwright", "test", "$ZED_FILE:$ZED_ROW"],
     "cwd": "$ZED_WORKTREE_ROOT",
     "tags": ["js-test", "ts-test", "tsx-test"]
   },
   {
-    "label": "Playwright: test at cursor (headed)",
+    "label": "Playwright CLI: test at cursor (headed)",
     "command": "npx",
     "args": ["playwright", "test", "$ZED_FILE:$ZED_ROW", "--headed"],
     "cwd": "$ZED_WORKTREE_ROOT",
@@ -367,7 +389,7 @@ Add these tasks to `~/.config/zed/tasks.json` (or to `.zed/tasks.json` in your p
 2. Set a breakpoint in a `.spec.ts` file (click left of the line number). A breakpoint in
    a `test.skip` or `test.fixme` test is never hit, because Playwright does not run it.
 3. Put the cursor on a `test(...)` or `test.describe(...)` line, press `cmd-.`
-   (`ctrl-.` on Linux) and pick **debug: Playwright: test at cursor**. The debugger panel
+   (`ctrl-.` on Linux) and pick **debug: Playwright CLI: test at cursor**. The debugger panel
    also lists the tasks under "New Session".
 
 A debug run adds `--workers=1 --timeout=0` unless the task sets them, so breakpoints are
@@ -434,22 +456,12 @@ completion menu.
 ### Terminal output (optional)
 
 Extensions cannot write to Zed's terminal panel. **Playwright: Show last run output** gives
-you the same text in an editor tab; if you want a real terminal, add this task to
-`~/.config/zed/tasks.json`. Zed already recognises `test(` and
-`test.describe(` calls in TypeScript and JavaScript files, so the gutter run button and the
-`task: spawn` picker will offer it:
-
-```json
-[
-  {
-    "label": "Playwright: Run test at cursor with CLI output",
-    "command": "npx",
-    "args": ["playwright", "test", "$ZED_FILE:$ZED_ROW"],
-    "cwd": "$ZED_WORKTREE_ROOT",
-    "tags": ["js-test", "ts-test", "tsx-test"]
-  }
-]
-```
+you the same text in an editor tab. For a real terminal, use the `Playwright CLI:` tasks
+from [Debugging with breakpoints](#debugging-with-breakpoints) and pick the task itself
+instead of its **debug:** variant: it runs `npx playwright test <file>:<line>` in Zed's
+terminal. Zed recognises `test(` and `test.describe(` calls in TypeScript and JavaScript
+files, so the ▷ button left of the line numbers, `ctrl-.` and the `task: spawn` picker
+offer it.
 
 ## Limitations and differences from the VS Code extension
 
