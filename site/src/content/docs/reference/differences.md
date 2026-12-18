@@ -34,6 +34,9 @@ its reason.
   [Install](/playwright-zed/getting-started/install/)).
 - A folder default for the selected projects (`projects`) exists only here; the VS Code
   extension has no equivalent.
-- Watch mode, pick locator, debugging, locator tuning and test recording are not
-  implemented yet. The [Parity](/playwright-zed/reference/parity/) page lists the status
+- Debugging starts from a Zed task that runs `npx playwright test` (its **debug:**
+  variant), not from the code lenses or code actions, because extension language servers
+  cannot start a debug session. Locators are tried in the browser's DevTools console while
+  paused; live highlighting of the locator under the cursor is not implemented.
+- Watch mode, pick locator and test recording are not implemented yet. The [Parity](/playwright-zed/reference/parity/) page lists the status
   of every upstream capability.

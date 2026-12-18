@@ -11,8 +11,9 @@ Documentation with screenshots: https://radekbednarik.github.io/playwright-zed/
 **Work in progress.** Today the extension runs a test, a `describe` group or a file from
 the editor, re-runs the last run, picks the Playwright projects (browsers) a run uses,
 shows the executing step and per-step durations inline, opens the full run output, records
-traces and opens them in Playwright's trace viewer, and runs tests in a visible browser
-that stays open between runs. The remaining upstream capabilities are listed with their
+traces and opens them in Playwright's trace viewer, runs tests in a visible browser
+that stays open between runs, debugs tests with breakpoints through Zed's JavaScript
+debugger, and adds Playwright snippets. The remaining upstream capabilities are listed with their
 status in [docs/parity.md](docs/parity.md). Expect rough edges, breaking changes between
 minor versions, and gaps compared to the VS Code extension. Bug reports and feedback are
 welcome in the [issue tracker](https://github.com/radekBednarik/playwright-zed/issues).
@@ -97,6 +98,11 @@ from npm on first use. Nothing is bundled. To run a locally built server instead
 - **Show trace viewer** records a trace for every run and opens Playwright's trace viewer
   for it; **Show browser** runs tests in a visible browser window that stays open between
   runs, and **Close all browsers** closes it (see [Usage](#usage)).
+- Debugs tests with breakpoints: every Zed task that runs `npx playwright test` gets a
+  **debug:** variant that runs under Zed's JavaScript debugger, and a headed debug run
+  gives the browser's DevTools console Playwright's `playwright` object for trying
+  locators while paused (see [Debugging with breakpoints](#debugging-with-breakpoints)).
+- Playwright snippets for TypeScript, TSX and JavaScript (see [Snippets](#snippets)).
 
 ## Settings
 
@@ -328,6 +334,87 @@ The choice is remembered per user in `show-browser.json` under the state directo
 folder or team default is the `reuseBrowser` key (the upstream setting name) of the
 settings block in [Settings](#settings) and applies until you toggle the option yourself.
 
+### Debugging with breakpoints
+
+Debugging goes through Zed tasks: the extension adds a **debug:** variant to every task
+whose command is `npx playwright test …`, and Zed's built-in JavaScript debugger runs it.
+Add these tasks to `~/.config/zed/tasks.json` (or to `.zed/tasks.json` in your project):
+
+```json
+[
+  {
+    "label": "Playwright: test at cursor",
+    "command": "npx",
+    "args": ["playwright", "test", "$ZED_FILE:$ZED_ROW"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "tags": ["js-test", "ts-test", "tsx-test"]
+  },
+  {
+    "label": "Playwright: test at cursor (headed)",
+    "command": "npx",
+    "args": ["playwright", "test", "$ZED_FILE:$ZED_ROW", "--headed"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "tags": ["js-test", "ts-test", "tsx-test"]
+  }
+]
+```
+
+1. Open the folder that holds `playwright.config.*` and `node_modules` in Zed. The tasks
+   run `npx playwright` from the root of the opened folder; from a parent folder `npx`
+   fetches a second copy of Playwright and the run fails with `No tests found`.
+2. Set a breakpoint in a `.spec.ts` file (click left of the line number). A breakpoint in
+   a `test.skip` or `test.fixme` test is never hit, because Playwright does not run it.
+3. Put the cursor on a `test(...)` or `test.describe(...)` line, press `cmd-.`
+   (`ctrl-.` on Linux) and pick **debug: Playwright: test at cursor**. The debugger panel
+   also lists the tasks under "New Session".
+
+A debug run adds `--workers=1 --timeout=0` unless the task sets them, so breakpoints are
+hit in order and a paused test is not killed by its timeout. Tasks with `--ui` or `--debug`
+(Playwright Inspector) get no debug variant: they open their own windows.
+
+**Trying locators while paused.** A debug run of a task with `--headed` also sets
+`PWDEBUG=console` (unless the task sets `PWDEBUG` itself). While the test is paused, open
+DevTools in the browser window (right-click an element, **Inspect**) and use the
+`playwright` object in its Console: `playwright.generateLocator($0)` for the element
+selected in Elements, `playwright.$('#id')`, `playwright.$$('li')`,
+`playwright.inspect('text=Save')`, `playwright.getByRole('button', { name: 'Save' })`,
+`playwright.ariaSnapshot()`. Playwright prefers user-facing locators, so
+`generateLocator` answers `getByText('3')` rather than `#sum` for `<p id="sum">3</p>`.
+
+### Snippets
+
+Type the prefix in a TypeScript, TSX or JavaScript file and pick the snippet from the
+completion menu.
+
+| Prefix | Inserts |
+|---|---|
+| `pwimport` | Import test and expect from @playwright/test |
+| `pwt` | A test with the page fixture |
+| `pwtapi` | An API test with the request fixture |
+| `pwd` | A group of tests |
+| `pwbe` | Runs before each test |
+| `pwae` | Runs after each test |
+| `pwba` | Runs once before all tests |
+| `pwaa` | Runs once after all tests |
+| `pwstep` | A named step, shown in reports and traces |
+| `pwuse` | Override options for this file or group |
+| `pwgoto` | Navigate to a URL |
+| `pwrole` | Locate by ARIA role and accessible name |
+| `pwtext` | Locate by text |
+| `pwlabel` | Locate a form control by its label |
+| `pwplaceholder` | Locate an input by placeholder |
+| `pwtestid` | Locate by data-testid |
+| `pwclick` | Click an element |
+| `pwfill` | Fill an input |
+| `pwvisible` | Assert an element is visible |
+| `pwhavetext` | Assert an element's text |
+| `pwhavevalue` | Assert an input's value |
+| `pwcount` | Assert the number of matching elements |
+| `pwurl` | Assert the page URL |
+| `pwtitle` | Assert the page title |
+| `pwscreenshot` | Visual comparison with a stored screenshot |
+| `pwpause` | Pause and open Playwright Inspector |
+
 ### Terminal output (optional)
 
 Extensions cannot write to Zed's terminal panel. **Playwright: Show last run output** gives
@@ -374,8 +461,11 @@ you the same text in an editor tab; if you want a real terminal, add this task t
 - After an update or reinstall of the extension in the same Zed session, Zed keeps the
   Playwright server stopped until you run `editor: restart language server` (see
   [Install](#install)).
-- Watch mode, pick locator, debugging, locator tuning and test recording are not
-  implemented yet; see [docs/parity.md](docs/parity.md) for the status of every upstream
+- Debugging starts from a Zed task, not from the code lenses or the `ctrl-.` code
+  actions of the language server, because extension language servers cannot start a debug
+  session. Locators are tried in the browser's DevTools console while paused; the VS Code
+  extension's live highlighting of the locator under the cursor is not implemented.
+- Watch mode, pick locator and test recording are not implemented yet; see [docs/parity.md](docs/parity.md) for the status of every upstream
   capability.
 
 ## Getting help

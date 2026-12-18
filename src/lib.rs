@@ -118,8 +118,12 @@ mod extension {
         dev_server_entry_from_env, forward_settings, server_entry, version_differs,
         PINNED_SERVER_VERSION, SERVER_PACKAGE,
     };
+    use super::debug_locator::{debug_config, JS_ADAPTER};
     use std::fs;
-    use zed_extension_api::{self as zed, LanguageServerId, LanguageServerInstallationStatus, Result};
+    use zed_extension_api::{
+        self as zed, DebugScenario, LanguageServerId, LanguageServerInstallationStatus, Result,
+        TaskTemplate,
+    };
 
     struct PlaywrightExtension {
         server_entry: Option<String>,
@@ -238,6 +242,37 @@ mod extension {
         ) -> Result<Option<zed::serde_json::Value>> {
             let settings = zed::settings::LspSettings::for_worktree("playwright", worktree)?;
             Ok(forward_settings(settings.settings))
+        }
+
+        /// Debug locator: offers a JavaScript debug session for `npx playwright test ...`
+        /// tasks. Other adapters and other tasks are left to Zed's own locators.
+        fn dap_locator_create_scenario(
+            &mut self,
+            _locator_name: String,
+            build_task: TaskTemplate,
+            resolved_label: String,
+            debug_adapter_name: String,
+        ) -> Option<DebugScenario> {
+            if debug_adapter_name != JS_ADAPTER {
+                return None;
+            }
+            let config = debug_config(&build_task)?;
+            Some(DebugScenario {
+                label: resolved_label,
+                adapter: debug_adapter_name,
+                build: None,
+                config: config.to_string(),
+                tcp_connection: None,
+            })
+        }
+
+        /// The scenario above carries no build step, so Zed never calls this.
+        fn run_dap_locator(
+            &mut self,
+            _locator_name: String,
+            _build_task: TaskTemplate,
+        ) -> Result<zed::DebugRequest> {
+            Err("the Playwright debug locator does not use a build step".into())
         }
     }
 
