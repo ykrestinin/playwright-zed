@@ -7,6 +7,8 @@
 //! Pure helpers (`version_differs`, `server_entry`, `dev_server_entry_from_env`) are covered
 //! by `cargo test` on the host; the `zed_extension_api` crate compiles on the host as well.
 
+pub mod debug_locator;
+
 /// npm package that contains the language server.
 pub const SERVER_PACKAGE: &str = "playwright-zed-language-server";
 
