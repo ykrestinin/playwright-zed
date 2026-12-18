@@ -113,6 +113,60 @@ mod tests {
     }
 }
 
+/// The snippet files are plain JSON that Zed reads at load time; a broken file only shows
+/// up as missing completions. These checks run in `cargo test`, and so in CI.
+#[cfg(test)]
+mod snippet_tests {
+    use std::collections::BTreeSet;
+    use zed_extension_api::serde_json::{self, Value};
+
+    const FILES: &[(&str, &str)] = &[
+        ("typescript", include_str!("../snippets/typescript.json")),
+        ("tsx", include_str!("../snippets/tsx.json")),
+        ("javascript", include_str!("../snippets/javascript.json")),
+    ];
+
+    fn prefixes(name: &str, text: &str) -> BTreeSet<String> {
+        let value: Value = serde_json::from_str(text)
+            .unwrap_or_else(|e| panic!("snippets/{name}.json is not valid JSON: {e}"));
+        let object = value.as_object().expect("a snippet file is a JSON object");
+        let mut seen = BTreeSet::new();
+        for (key, snippet) in object {
+            let prefix = snippet["prefix"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{name}: {key} has no string prefix"));
+            assert!(prefix.starts_with("pw"), "{name}: {key} prefix {prefix} lacks pw");
+            assert!(
+                snippet["body"].as_array().is_some_and(|b| !b.is_empty()
+                    && b.iter().all(Value::is_string)),
+                "{name}: {key} body must be a non-empty array of strings"
+            );
+            assert!(snippet["description"].is_string(), "{name}: {key} has no description");
+            assert!(seen.insert(prefix.to_string()), "{name}: prefix {prefix} is used twice");
+        }
+        seen
+    }
+
+    #[test]
+    fn snippet_files_are_valid_and_offer_the_same_prefixes() {
+        let sets: Vec<_> = FILES.iter().map(|(n, t)| (n, prefixes(n, t))).collect();
+        for (name, set) in &sets[1..] {
+            assert_eq!(set, &sets[0].1, "{name} and typescript offer different snippets");
+        }
+    }
+
+    #[test]
+    fn manifest_declares_every_snippet_file() {
+        let manifest = include_str!("../extension.toml");
+        for (name, _) in FILES {
+            assert!(
+                manifest.contains(&format!("\"./snippets/{name}.json\"")),
+                "extension.toml does not list snippets/{name}.json"
+            );
+        }
+    }
+}
+
 mod extension {
     use super::{
         dev_server_entry_from_env, forward_settings, server_entry, version_differs,

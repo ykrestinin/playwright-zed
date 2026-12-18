@@ -198,5 +198,171 @@
       "await page.pause();"
     ],
     "description": "Pause and open Playwright Inspector"
+  },
+  "Playwright: test.only": {
+    "prefix": "pwonly",
+    "body": [
+      "test.only('${1:does something}', async ({ page }) => {",
+      "\t$0",
+      "});"
+    ],
+    "description": "Run only this test (remove before committing)"
+  },
+  "Playwright: test.skip": {
+    "prefix": "pwskip",
+    "body": [
+      "test.skip('${1:does something}', async ({ page }) => {",
+      "\t$0",
+      "});"
+    ],
+    "description": "A test that is skipped"
+  },
+  "Playwright: test.fixme": {
+    "prefix": "pwfixme",
+    "body": [
+      "test.fixme('${1:does something}', async ({ page }) => {",
+      "\t$0",
+      "});"
+    ],
+    "description": "A test marked as broken, not run"
+  },
+  "Playwright: test.slow": {
+    "prefix": "pwslow",
+    "body": [
+      "test.slow();"
+    ],
+    "description": "Triple the timeout of the current test"
+  },
+  "Playwright: tagged test": {
+    "prefix": "pwtag",
+    "body": [
+      "test('${1:does something}', { tag: '${2:@smoke}' }, async ({ page }) => {",
+      "\t$0",
+      "});"
+    ],
+    "description": "A test with a tag, run with --grep @tag"
+  },
+  "Playwright: route mock": {
+    "prefix": "pwroute",
+    "body": [
+      "await page.route('${1:**/api/items}', async (route) => {",
+      "\tawait route.fulfill({ json: ${2:[]} });",
+      "});"
+    ],
+    "description": "Mock a network request with page.route"
+  },
+  "Playwright: waitForResponse": {
+    "prefix": "pwresponse",
+    "body": [
+      "const responsePromise = page.waitForResponse('${1:**/api/items}');",
+      "${2:// trigger the request}",
+      "const response = await responsePromise;",
+      "expect(response.ok()).toBeTruthy();"
+    ],
+    "description": "Wait for a network response"
+  },
+  "Playwright: frameLocator": {
+    "prefix": "pwframe",
+    "body": [
+      "const frame = page.frameLocator('${1:iframe}');",
+      "await frame.${2:getByRole('button')}.click();"
+    ],
+    "description": "Work inside an iframe"
+  },
+  "Playwright: expect contain text": {
+    "prefix": "pwcontain",
+    "body": [
+      "await expect(${1:locator}).toContainText('${2:text}');"
+    ],
+    "description": "Assert an element contains text"
+  },
+  "Playwright: expect attribute": {
+    "prefix": "pwattr",
+    "body": [
+      "await expect(${1:locator}).toHaveAttribute('${2:href}', '${3:value}');"
+    ],
+    "description": "Assert an element's attribute"
+  },
+  "Playwright: expect checked": {
+    "prefix": "pwchecked",
+    "body": [
+      "await expect(${1:locator}).toBeChecked();"
+    ],
+    "description": "Assert a checkbox or radio is checked"
+  },
+  "Playwright: expect.soft": {
+    "prefix": "pwsoft",
+    "body": [
+      "await expect.soft(${1:locator}).${2:toBeVisible()};"
+    ],
+    "description": "Soft assertion: the test goes on after a failure"
+  },
+  "Playwright: expect.poll": {
+    "prefix": "pwpoll",
+    "body": [
+      "await expect.poll(async () => {",
+      "\t${1:const response = await page.request.get('/api/status');}",
+      "\treturn ${2:response.status()};",
+      "}, { timeout: ${3:10000} }).toBe(${4:200});"
+    ],
+    "description": "Retry a value until it matches"
+  },
+  "Playwright: page object": {
+    "prefix": "pwpom",
+    "body": [
+      "import type { Locator, Page } from '@playwright/test';",
+      "",
+      "export class ${1:LoginPage} {",
+      "\treadonly ${2:submitButton}: Locator;",
+      "",
+      "\tconstructor(readonly page: Page) {",
+      "\t\tthis.$2 = page.getByRole('button', { name: '${3:Submit}' });",
+      "\t}",
+      "",
+      "\tasync goto() {",
+      "\t\tawait this.page.goto('${4:/login}');",
+      "\t}",
+      "\t$0",
+      "}"
+    ],
+    "description": "A page object class"
+  },
+  "Playwright: fixture": {
+    "prefix": "pwfixture",
+    "body": [
+      "import { test as base } from '@playwright/test';",
+      "import { ${1:LoginPage} } from '${2:./login-page}';",
+      "",
+      "export const test = base.extend<{ ${3:loginPage}: $1 }>({",
+      "\t$3: async ({ page }, use) => {",
+      "\t\tawait use(new $1(page));",
+      "\t},",
+      "});",
+      "export { expect } from '@playwright/test';"
+    ],
+    "description": "A custom fixture with test.extend"
+  },
+  "Playwright: config": {
+    "prefix": "pwconfig",
+    "body": [
+      "import { defineConfig, devices } from '@playwright/test';",
+      "",
+      "export default defineConfig({",
+      "\ttestDir: '${1:./tests}',",
+      "\tfullyParallel: true,",
+      "\tforbidOnly: !!process.env.CI,",
+      "\tretries: process.env.CI ? 2 : 0,",
+      "\tworkers: process.env.CI ? 1 : undefined,",
+      "\treporter: 'html',",
+      "\tuse: {",
+      "\t\tbaseURL: '${2:http://localhost:3000}',",
+      "\t\ttrace: 'on-first-retry',",
+      "\t},",
+      "\tprojects: [",
+      "\t\t{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },$0",
+      "\t],",
+      "});"
+    ],
+    "description": "A playwright.config file"
   }
 }

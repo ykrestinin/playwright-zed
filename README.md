@@ -336,6 +336,8 @@ settings block in [Settings](#settings) and applies until you toggle the option 
 
 ### Debugging with breakpoints
 
+![A Playwright test paused on a breakpoint in Zed: the paused line highlighted, inline values, the call stack and the debug terminal](docs/images/debug-breakpoint.jpg)
+
 Debugging goes through Zed tasks: the extension adds a **debug:** variant to every task
 whose command is `npx playwright test …`, and Zed's built-in JavaScript debugger runs it.
 Add these tasks to `~/.config/zed/tasks.json` (or to `.zed/tasks.json` in your project):
@@ -392,27 +394,41 @@ completion menu.
 | `pwt` | A test with the page fixture |
 | `pwtapi` | An API test with the request fixture |
 | `pwd` | A group of tests |
+| `pwonly`, `pwskip`, `pwfixme` | `test.only`, `test.skip`, `test.fixme` |
+| `pwslow` | `test.slow()`: triple the current test's timeout |
+| `pwtag` | A test with a tag such as `@smoke` (run with `--grep @smoke`) |
 | `pwbe` | Runs before each test |
 | `pwae` | Runs after each test |
 | `pwba` | Runs once before all tests |
 | `pwaa` | Runs once after all tests |
 | `pwstep` | A named step, shown in reports and traces |
 | `pwuse` | Override options for this file or group |
+| `pwpom` | A page object class |
+| `pwfixture` | A custom fixture with `test.extend` |
+| `pwconfig` | A complete `playwright.config` |
 | `pwgoto` | Navigate to a URL |
 | `pwrole` | Locate by ARIA role and accessible name |
 | `pwtext` | Locate by text |
 | `pwlabel` | Locate a form control by its label |
 | `pwplaceholder` | Locate an input by placeholder |
 | `pwtestid` | Locate by data-testid |
+| `pwframe` | Work inside an iframe with `frameLocator` |
 | `pwclick` | Click an element |
 | `pwfill` | Fill an input |
+| `pwroute` | Mock a network request with `page.route` |
+| `pwresponse` | Wait for a network response with `waitForResponse` |
 | `pwvisible` | Assert an element is visible |
 | `pwhavetext` | Assert an element's text |
+| `pwcontain` | Assert an element contains text |
+| `pwattr` | Assert an element's attribute |
+| `pwchecked` | Assert a checkbox or radio is checked |
 | `pwhavevalue` | Assert an input's value |
 | `pwcount` | Assert the number of matching elements |
 | `pwurl` | Assert the page URL |
 | `pwtitle` | Assert the page title |
 | `pwscreenshot` | Visual comparison with a stored screenshot |
+| `pwsoft` | Soft assertion (`expect.soft`): the test goes on after a failure |
+| `pwpoll` | Retry a value until it matches (`expect.poll`) |
 | `pwpause` | Pause and open Playwright Inspector |
 
 ### Terminal output (optional)
