@@ -197,6 +197,10 @@ export class TestClient {
     });
   }
 
+  hover(file: string, line0: number, character = 0) {
+    return this.request<any>('textDocument/hover', { textDocument: { uri: uriOf(file) }, position: { line: line0, character } });
+  }
+
   codeLenses(file: string) {
     return this.request<any[]>('textDocument/codeLens', { textDocument: { uri: uriOf(file) } });
   }

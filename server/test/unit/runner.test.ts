@@ -8,6 +8,14 @@ import type { SpawnHandle, SpawnOptions, SpawnOutcome } from '../../src/spawn';
 const load = (name: string) => JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures', name), 'utf8'));
 
 describe('parseRunReport', () => {
+  it('keeps one result per test and project, with outcome, duration and the error line', () => {
+    const parsed = parseRunReport(load('run-report-fail.json'));
+    expect(parsed.results).toHaveLength(1);
+    expect(parsed.results[0]).toMatchObject({ line: 3, title: 'fails on purpose', project: null, outcome: 'failed', durationMs: 4, retries: 0 });
+    expect(parsed.results[0].file.endsWith('tests/failing.spec.ts')).toBe(true);
+    expect(parsed.results[0].message).toMatch(/\S/);
+  });
+
   it('reads counts and no failures from a passing report', () => {
     const parsed = parseRunReport(load('run-report-pass.json'));
     expect(parsed.counts).toEqual({ expected: 1, unexpected: 0, skipped: 0, flaky: 0 });
@@ -73,7 +81,7 @@ describe('parseRunReport', () => {
   });
 
   it('tolerates empty input', () => {
-    expect(parseRunReport(null)).toEqual({ counts: { expected: 0, unexpected: 0, skipped: 0, flaky: 0 }, failures: [], durationMs: null, traces: [] });
+    expect(parseRunReport(null)).toEqual({ counts: { expected: 0, unexpected: 0, skipped: 0, flaky: 0 }, failures: [], durationMs: null, traces: [], results: [] });
   });
 
   it('extracts trace records from the attachments, one per result (feature 008)', () => {

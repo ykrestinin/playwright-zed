@@ -59,7 +59,12 @@ export class EditorPaths {
   /** The run's failures and traces in the editor's form. */
   mapResult(result: RunResult): RunResult {
     if (this.isIdentity) return result;
-    return { ...result, failures: result.failures.map((f) => this.mapFailure(f)), traces: result.traces.map((t) => this.mapTrace(t)) };
+    return {
+      ...result,
+      failures: result.failures.map((f) => this.mapFailure(f)),
+      traces: result.traces.map((t) => this.mapTrace(t)),
+      ...(result.results ? { results: result.results.map((r) => ({ ...r, file: this.map(r.file) })) } : {}),
+    };
   }
 
   /** A step reporter event with its test, step and trace paths in the editor's form. */

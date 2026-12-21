@@ -209,6 +209,27 @@ export interface Failure {
   fullMessage: string;
 }
 
+/** Outcome of one test in one project, from the run's JSON report (shown on hover). */
+export type TestOutcome = 'passed' | 'failed' | 'flaky' | 'skipped';
+
+export interface TestResultRecord {
+  /** The test's own file and 1-based title line. */
+  file: string;
+  line: number;
+  title: string;
+  /** Project name; null when the config has fewer than two projects. */
+  project: string | null;
+  outcome: TestOutcome;
+  /** Duration of the last attempt, in milliseconds. */
+  durationMs: number;
+  /** Attempts beyond the first. */
+  retries: number;
+  /** ANSI-stripped first line of the error of a failed test. */
+  message: string | null;
+  /** End of the run, ISO time, set by the server. */
+  finishedAt: string;
+}
+
 export interface RunResult {
   request: RunRequest;
   status: RunStatus;
@@ -220,6 +241,8 @@ export interface RunResult {
   durationMs: number | null;
   /** Feature 008: one record per result with a `trace` attachment; empty without a report. */
   traces: TraceRecord[];
+  /** One record per test and project in the report; empty without a report. */
+  results?: TestResultRecord[];
   /** Set when status is `error`. */
   errorMessage?: string;
 }
@@ -256,6 +279,8 @@ export interface Workspace {
   outputFile: string | null;
   /** Feature 008: trace records of the latest finished run, null before the first run ends. */
   traces: { runId: string; records: TraceRecord[] } | null;
+  /** Latest result per test (key `file:line`), merged across runs; a file's entries go when it is edited. */
+  results?: Map<string, TestResultRecord[]>;
   /** The tests that failed in the latest finished run, for "Re-run failed"; absent or empty when none did. */
   failed?: { config: PlaywrightConfig; targets: TestTarget[] };
 }

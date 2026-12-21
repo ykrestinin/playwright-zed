@@ -36,6 +36,7 @@ import {
   resolveStepReporterPath,
   resolveTestLocation,
 } from './commands';
+import { dropFileResults, formatHover, mergeResults, resultKey } from './hover';
 import { editorPathsFor } from './paths';
 import { runList } from './discovery';
 import { allSelected, isTestSelected, parseProjectsSetting, resolveSelection, selectAll, toggleProject } from './selection';
@@ -400,6 +401,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       codeActionProvider: { codeActionKinds: [CODE_ACTION_KIND] },
       codeLensProvider: { resolveProvider: false },
       inlayHintProvider: { resolveProvider: false },
+      hoverProvider: true,
       executeCommandProvider: { commands: ALL_COMMANDS },
       workspace: { workspaceFolders: { supported: true, changeNotifications: true } },
     },
@@ -590,6 +592,7 @@ documents.onDidChangeContent((event) => {
     clearFile(marked.marks, file);
     reporter.refreshInlayHints();
   }
+  if (marked?.results) dropFileResults(marked.results, file);
   for (const [root, files] of publishedFiles) {
     if (files.delete(file)) {
       reporter.clearDiagnosticsForUri(uri);
@@ -724,6 +727,17 @@ connection.onCodeAction((params) => {
     }
   }
   return actions;
+});
+
+// The last result of the test whose title line the pointer is on (from any earlier run).
+connection.onHover((params) => {
+  const { ctx } = testFileContext(params.textDocument.uri);
+  const results = ctx?.ws.results;
+  if (!ctx || !results) return null;
+  const line = params.position.line + 1;
+  const records = results.get(resultKey(ctx.file, line));
+  if (!records || records.length === 0) return null;
+  return { contents: { kind: 'markdown', value: formatHover(records) } };
 });
 
 connection.onCodeLens((params) => {
@@ -899,6 +913,8 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
     // Feature 008: the run's traces, for "Show trace" at the cursor; a followed run that
     // produced none says so, and one without a step reporter shows its final trace here.
     ws.traces = { runId: request.id, records: result.traces };
+    // Per-test results for the hover over a test's title line.
+    if (result.results && result.results.length > 0) mergeResults((ws.results ??= new Map()), result.results, new Date().toISOString());
     // The failing tests of the newest finished run, for "Re-run failed".
     ws.failed = { config, targets: result.status === 'error' ? [] : failedTargets(result.failures) };
     if (followTrace && tracePreference.enabled && result.status !== 'error') {

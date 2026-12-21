@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import type { Failure, PlaywrightConfig, RunCounts, RunRequest, RunResult, RunStatus, StepEvent, TraceRecord } from './types';
+import type { Failure, PlaywrightConfig, RunCounts, RunRequest, RunResult, RunStatus, StepEvent, TestOutcome, TestResultRecord, TraceRecord } from './types';
 import { reportFilePath, runPlaywright, stepFilePath, type SpawnFn } from './spawn';
 import { buildRunArgs } from './commands';
 import { extractTraces } from './trace';
@@ -12,6 +12,8 @@ export function stripAnsi(text: string): string {
 
 interface JsonResult {
   status?: string;
+  duration?: number;
+  retry?: number;
   error?: { message?: string; location?: { file?: string; line?: number; column?: number } };
 }
 interface JsonSpec {
@@ -38,7 +40,11 @@ export interface ParsedRun {
   durationMs: number | null;
   /** Feature 008: one record per result with a `trace` attachment. */
   traces: TraceRecord[];
+  /** One record per test and project; `finishedAt` is empty until the server stamps it. */
+  results: TestResultRecord[];
 }
+
+const OUTCOMES: Record<string, TestOutcome> = { expected: 'passed', unexpected: 'failed', flaky: 'flaky', skipped: 'skipped' };
 
 /**
  * Extracts counts and failures from a `--reporter=json` run report. A spec carries one
@@ -57,9 +63,28 @@ export function parseRunReport(json: unknown): ParsedRun {
     flaky: report.stats?.flaky ?? 0,
   };
   const failures: Failure[] = [];
+  const results: TestResultRecord[] = [];
 
   const walk = (suite: JsonSuite) => {
     for (const spec of suite.specs ?? []) {
+      for (const entry of spec.tests ?? []) {
+        const outcome = OUTCOMES[entry.status ?? ''];
+        if (!outcome) continue;
+        const attempts = entry.results ?? [];
+        const last = attempts.at(-1);
+        const errored = attempts.find((r) => r.error);
+        results.push({
+          file: path.resolve(rootDir, spec.file),
+          line: spec.line,
+          title: spec.title,
+          project: multiProject && entry.projectName ? entry.projectName : null,
+          outcome,
+          durationMs: Math.max(0, last?.duration ?? 0),
+          retries: Math.max(0, attempts.length - 1),
+          message: outcome === 'failed' && errored?.error?.message ? (stripAnsi(errored.error.message).trim().split('\n')[0] ?? null) : null,
+          finishedAt: '',
+        });
+      }
       if (spec.ok !== false) continue;
       const entries = spec.tests ?? [];
       // Only the project entries that actually failed; a spec is `ok: false` as soon as one did.
@@ -88,7 +113,7 @@ export function parseRunReport(json: unknown): ParsedRun {
   };
   for (const suite of report.suites ?? []) walk(suite);
   const durationMs = typeof report.stats?.duration === 'number' ? report.stats.duration : null;
-  return { counts, failures, durationMs, traces: extractTraces(json) };
+  return { counts, failures, durationMs, traces: extractTraces(json), results };
 }
 
 /** 0 passed, 1 with a report failed, anything else is a run error. */
@@ -177,6 +202,6 @@ export class RunManager {
       return { ...base, status, errorMessage: stripAnsi(detail) };
     }
     const parsed = parseRunReport(outcome.report);
-    return { ...base, status, counts: parsed.counts, failures: parsed.failures, durationMs: parsed.durationMs, traces: parsed.traces };
+    return { ...base, status, counts: parsed.counts, failures: parsed.failures, durationMs: parsed.durationMs, traces: parsed.traces, results: parsed.results };
   }
 }
