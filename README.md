@@ -221,6 +221,7 @@ workspace folder.
 | Run the whole file               | `ctrl-.` then **Playwright: Run file**                                             |
 | Repeat the last run              | `ctrl-.` anywhere in the workspace, **Playwright: Re-run last**                    |
 | Re-run only the failed tests     | `ctrl-.` after a run with failures, **Playwright: Re-run failed (N)**              |
+| Update snapshots                 | `ctrl-.` in a test, describe or file, **Playwright: Update snapshots …**           |
 | Enable discovery after "Not now" | `ctrl-.` in any file of that folder, **Playwright: Enable test discovery**         |
 | Choose the projects (browsers)   | `ctrl-.` in any file of the config, toggle **Playwright: [ ] <project>**            |
 | Run in every project             | `ctrl-.`, **Playwright: Select all projects**                                      |
@@ -239,6 +240,9 @@ Notes:
   each by its own title line (also when the error was raised in a helper file). It uses the
   projects selected now, so a test that failed only in a project you deselected since then
   runs in the selected ones.
+- **Update snapshots** runs what the cursor points at with `--update-snapshots`
+  (Playwright 1.50+ rewrites the snapshots that changed, older versions all of them).
+  **Re-run last** after it runs without the flag, so it checks the new snapshots.
 - A failing test leaves an error marker at the failing line until you edit the file or run
   again. With two or more projects, each failing project gets its own marker and the
   message starts with the project in brackets, for example `[mobile] adds numbers: ...`.

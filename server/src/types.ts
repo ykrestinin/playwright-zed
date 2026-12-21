@@ -95,6 +95,8 @@ export interface RunRequest {
   showBrowser: boolean;
   /** Feature 009: the configuration's browser server endpoint for this run; set only when `showBrowser`. */
   browserEndpoint: string | null;
+  /** "Update snapshots": the run passes `--update-snapshots`; never carried over by "Re-run last". */
+  updateSnapshots?: boolean;
 }
 
 // ---------------------------------------------------------------------------

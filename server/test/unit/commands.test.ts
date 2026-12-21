@@ -80,6 +80,8 @@ describe('buildRunArgs', () => {
   });
   it('omits the line for whole-file runs', () => {
     expect(buildRunArgs({ kind: 'file', file: FILE, line: null }, config)[1]).toBe('tests/passing.spec.ts');
+    expect(buildRunArgs({ kind: 'test', file: FILE, line: 3 }, config, [], null, false, false, true).at(-1)).toBe('--update-snapshots');
+    expect(buildRunArgs({ kind: 'test', file: FILE, line: 3 }, config)).not.toContain('--update-snapshots');
   });
   it('appends --project per selected project unless all are selected (feature 005)', () => {
     const two = { ...config, projects: ['chromium', 'mobile'] };

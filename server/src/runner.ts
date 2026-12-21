@@ -154,7 +154,7 @@ export class RunManager {
     const browserEnv: Record<string, string> = request.browserEndpoint ? { PW_TEST_CONNECT_WS_ENDPOINT: request.browserEndpoint, PW_TEST_REUSE_CONTEXT: '1' } : {};
     const handle = this.spawnFn({
       cli: config.playwrightCli,
-      args: buildRunArgs(request.location, config, request.projects, options.reporterPath, request.trace, request.showBrowser),
+      args: buildRunArgs(request.location, config, request.projects, options.reporterPath, request.trace, request.showBrowser, request.updateSnapshots === true),
       cwd: config.configDir,
       env: { FORCE_COLOR: '0', ...browserEnv },
       reportFile,

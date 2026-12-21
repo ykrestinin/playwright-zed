@@ -28,6 +28,7 @@ import {
   COMMAND_TOGGLE_SHOW_BROWSER,
   COMMAND_CLOSE_ALL_BROWSERS,
   COMMAND_RERUN_FAILED,
+  COMMAND_UPDATE_SNAPSHOTS,
   countSelectedTests,
   describeTarget,
   failedTargets,
@@ -690,6 +691,8 @@ connection.onCodeAction((params) => {
     if (location.kind === 'test') actions.push(action('Playwright: Run test at cursor', COMMAND_RUN_AT_CURSOR, [{ uri, line: line0 }]));
     else if (location.kind === 'describe') actions.push(action('Playwright: Run describe at cursor', COMMAND_RUN_AT_CURSOR, [{ uri, line: line0 }]));
     actions.push(action('Playwright: Run file', COMMAND_RUN_FILE, [{ uri }]));
+    const scope = location.kind === 'file' ? 'in file' : `of ${location.kind} at cursor`;
+    actions.push(action(`Playwright: Update snapshots ${scope}`, COMMAND_UPDATE_SNAPSHOTS, [{ uri, line: line0 }]));
   }
   if (ws?.lastRun) actions.push(action('Playwright: Re-run last', COMMAND_RERUN_LAST, [{ uri }]));
   const failedCount = ws?.failed?.targets.length ?? 0;
@@ -778,7 +781,7 @@ function writeLog(ws: Workspace, request: RunRequest, result: RunResult | null, 
 // Commands
 // ---------------------------------------------------------------------------
 
-async function startRun(ws: Workspace, location: TestLocation, config: PlaywrightConfig, trigger: RunTrigger): Promise<void> {
+async function startRun(ws: Workspace, location: TestLocation, config: PlaywrightConfig, trigger: RunTrigger, updateSnapshots = false): Promise<void> {
   const displayFile = path.relative(config.configDir, location.file);
   const target = describeTarget(location, config);
   const multiProject = config.projects.length >= 2;
@@ -806,6 +809,7 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
     trace: tracePreference.enabled && !browserPreference.enabled,
     showBrowser: browserPreference.enabled,
     browserEndpoint: null,
+    ...(updateSnapshots ? { updateSnapshots: true } : {}),
   };
   ws.lastRun = request;
   // Feature 006: marks and the run log belong to the newest run only (current run id guard).
@@ -847,7 +851,7 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
   publishedFiles.delete(ws.rootPath);
 
   const progress = await reporter.progressBegin(request.id, count, location.also ? target : displayFile, multiProject ? request.projects : []);
-  reporter.log(`playwright: run ${request.id} (${trigger}, ${location.kind}) ${target} projects: ${request.projects.join(', ')}`);
+  reporter.log(`playwright: run ${request.id} (${trigger}, ${location.kind}) ${target} projects: ${request.projects.join(', ')}${updateSnapshots ? ' updating snapshots' : ''}`);
   if (stepReporter.path === null) reporter.log(`playwright: run ${request.id} step reporter unavailable (${stepReporter.reason})`);
 
   // Feature 008: a single-test run with the trace viewer on follows the test in the viewer
@@ -967,6 +971,16 @@ async function runAtCursor(uri: string, line0: number): Promise<void> {
   if (!ctx) return notPlaywright(uri);
   const location = resolveTestLocation(selectedTests(ctx.config, ctx.file), ctx.file, line0 + 1);
   await startRun(ctx.ws, location, ctx.config, 'cursor');
+}
+
+/** Runs what the cursor points at (test, describe or file) with `--update-snapshots`. */
+async function updateSnapshots(uri: string, line0: number): Promise<void> {
+  const gated = gatedWorkspace(uri);
+  if (gated) return refuseNotEnabled(gated);
+  const { ctx } = testFileContext(uri);
+  if (!ctx) return notPlaywright(uri);
+  const location = resolveTestLocation(selectedTests(ctx.config, ctx.file), ctx.file, line0 + 1);
+  await startRun(ctx.ws, location, ctx.config, 'cursor', true);
 }
 
 async function runFile(uri: string): Promise<void> {
@@ -1194,6 +1208,10 @@ connection.onExecuteCommand(async (params) => {
         break;
       case COMMAND_RERUN_FAILED:
         await rerunFailed(arg.uri);
+        break;
+      case COMMAND_UPDATE_SNAPSHOTS:
+        if (typeof arg.uri === 'string' && typeof arg.line === 'number') await updateSnapshots(arg.uri, arg.line);
+        else reporter.showError('Playwright: update snapshots needs a document and a line');
         break;
       case COMMAND_SHOW_LAST_RUN_OUTPUT:
         await showLastRunOutput(arg.uri);

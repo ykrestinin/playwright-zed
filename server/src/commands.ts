@@ -15,6 +15,7 @@ export const COMMAND_SHOW_TRACE = 'playwright.showTrace';
 export const COMMAND_TOGGLE_SHOW_BROWSER = 'playwright.toggleShowBrowser';
 export const COMMAND_CLOSE_ALL_BROWSERS = 'playwright.closeAllBrowsers';
 export const COMMAND_RERUN_FAILED = 'playwright.rerunFailed';
+export const COMMAND_UPDATE_SNAPSHOTS = 'playwright.updateSnapshots';
 export const ALL_COMMANDS = [
   COMMAND_RUN_AT_CURSOR,
   COMMAND_RUN_FILE,
@@ -28,6 +29,7 @@ export const ALL_COMMANDS = [
   COMMAND_TOGGLE_SHOW_BROWSER,
   COMMAND_CLOSE_ALL_BROWSERS,
   COMMAND_RERUN_FAILED,
+  COMMAND_UPDATE_SNAPSHOTS,
 ];
 
 export const STEP_REPORTER_FILE = 'step-reporter.js';
@@ -89,13 +91,15 @@ export function resolveTestLocation(tests: DiscoveredTest[], file: string, curso
  * Feature 009: `--headed --workers 1 --trace off` when the browser is shown (contract
  * section 4); `trace` is ignored then, since a shown run never records a trace.
  */
-export function buildRunArgs(location: TestLocation, config: PlaywrightConfig, projects: string[] = [], reporterPath: string | null = null, trace = false, showBrowser = false): string[] {
+export function buildRunArgs(location: TestLocation, config: PlaywrightConfig, projects: string[] = [], reporterPath: string | null = null, trace = false, showBrowser = false, updateSnapshots = false): string[] {
   let target = path.relative(config.configDir, location.file);
   if (location.kind !== 'file' && location.line !== null) target = `${target}:${location.line}`;
   const also = (location.also ?? []).map((t) => `${path.relative(config.configDir, t.file)}:${t.line}`);
   const reporters = reporterPath ? `list,json,${reporterPath}` : 'list,json';
   const extras = showBrowser ? ['--headed', '--workers', '1', '--trace', 'off'] : trace ? ['--trace', 'on'] : [];
-  return ['test', target, ...also, '-c', config.configPath, `--reporter=${reporters}`, ...projectArgs(projects, config.projects ?? []), ...extras];
+  // Without a value `--update-snapshots` means `changed` on Playwright 1.50+ and `all` before; it goes last, so no argument is taken for its value.
+  const update = updateSnapshots ? ['--update-snapshots'] : [];
+  return ['test', target, ...also, '-c', config.configPath, `--reporter=${reporters}`, ...projectArgs(projects, config.projects ?? []), ...extras, ...update];
 }
 
 /** The run's target for messages and the run log: `file`, `file:line`, or `<n> failed test(s)`. */
