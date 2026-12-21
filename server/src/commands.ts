@@ -16,6 +16,8 @@ export const COMMAND_TOGGLE_SHOW_BROWSER = 'playwright.toggleShowBrowser';
 export const COMMAND_CLOSE_ALL_BROWSERS = 'playwright.closeAllBrowsers';
 export const COMMAND_RERUN_FAILED = 'playwright.rerunFailed';
 export const COMMAND_UPDATE_SNAPSHOTS = 'playwright.updateSnapshots';
+export const COMMAND_TOGGLE_WATCH = 'playwright.toggleWatch';
+export const COMMAND_STOP_WATCHING = 'playwright.stopWatching';
 export const ALL_COMMANDS = [
   COMMAND_RUN_AT_CURSOR,
   COMMAND_RUN_FILE,
@@ -30,6 +32,8 @@ export const ALL_COMMANDS = [
   COMMAND_CLOSE_ALL_BROWSERS,
   COMMAND_RERUN_FAILED,
   COMMAND_UPDATE_SNAPSHOTS,
+  COMMAND_TOGGLE_WATCH,
+  COMMAND_STOP_WATCHING,
 ];
 
 export const STEP_REPORTER_FILE = 'step-reporter.js';
@@ -94,7 +98,7 @@ export function resolveTestLocation(tests: DiscoveredTest[], file: string, curso
 export function buildRunArgs(location: TestLocation, config: PlaywrightConfig, projects: string[] = [], reporterPath: string | null = null, trace = false, showBrowser = false, updateSnapshots = false): string[] {
   let target = path.relative(config.configDir, location.file);
   if (location.kind !== 'file' && location.line !== null) target = `${target}:${location.line}`;
-  const also = (location.also ?? []).map((t) => `${path.relative(config.configDir, t.file)}:${t.line}`);
+  const also = (location.also ?? []).map((t) => (t.line === undefined ? path.relative(config.configDir, t.file) : `${path.relative(config.configDir, t.file)}:${t.line}`));
   const reporters = reporterPath ? `list,json,${reporterPath}` : 'list,json';
   const extras = showBrowser ? ['--headed', '--workers', '1', '--trace', 'off'] : trace ? ['--trace', 'on'] : [];
   // Without a value `--update-snapshots` means `changed` on Playwright 1.50+ and `all` before; it goes last, so no argument is taken for its value.
@@ -102,9 +106,9 @@ export function buildRunArgs(location: TestLocation, config: PlaywrightConfig, p
   return ['test', target, ...also, '-c', config.configPath, `--reporter=${reporters}`, ...projectArgs(projects, config.projects ?? []), ...extras, ...update];
 }
 
-/** The run's target for messages and the run log: `file`, `file:line`, or `<n> failed test(s)`. */
-export function describeTarget(location: TestLocation, config: PlaywrightConfig): string {
-  if (location.also && location.also.length > 0) return `${location.also.length + 1} failed tests`;
+/** The run's target for messages and the run log: `file`, `file:line`, `<n> failed tests` or `<n> watched targets`. */
+export function describeTarget(location: TestLocation, config: PlaywrightConfig, trigger?: string): string {
+  if (location.also && location.also.length > 0) return `${location.also.length + 1} ${trigger === 'watch' ? 'watched targets' : 'failed tests'}`;
   const displayFile = path.relative(config.configDir, location.file);
   return location.line === null ? displayFile : `${displayFile}:${location.line}`;
 }
@@ -122,10 +126,11 @@ export function failedTargets(failures: Failure[]): TestTarget[] {
   return targets;
 }
 
-/** A location that runs every target together: the first as a test, the rest through `also`. */
+/** A location that runs every target together: the first as a test (or file), the rest through `also`. */
 export function locationForTargets(targets: TestTarget[]): TestLocation {
   const [first, ...rest] = targets;
-  return { kind: 'test', file: first.file, line: first.line, ...(rest.length > 0 ? { also: rest } : {}) };
+  const head: TestLocation = first.line === undefined ? { kind: 'file', file: first.file, line: null } : { kind: 'test', file: first.file, line: first.line };
+  return { ...head, ...(rest.length > 0 ? { also: rest } : {}) };
 }
 
 /**
@@ -136,7 +141,8 @@ export function locationForTargets(targets: TestTarget[]): TestLocation {
 export function countSelectedTests(tests: DiscoveredTest[], location: TestLocation, selection?: ProjectSelection): number {
   if (location.also && location.also.length > 0) {
     const { also, ...single } = location;
-    return countSelectedTests(tests, single, selection) + also.reduce((n, t) => n + countSelectedTests(tests, { kind: 'test', file: t.file, line: t.line }, selection), 0);
+    const one = (t: TestTarget): TestLocation => (t.line === undefined ? { kind: 'file', file: t.file, line: null } : { kind: 'test', file: t.file, line: t.line });
+    return countSelectedTests(tests, single, selection) + also.reduce((n, t) => n + countSelectedTests(tests, one(t), selection), 0);
   }
   const inFile = tests.filter((t) => t.file === location.file && (!selection || isTestSelected(t, selection)));
   if (location.kind === 'file') return inFile.length;

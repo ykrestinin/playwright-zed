@@ -29,6 +29,8 @@ import {
   COMMAND_CLOSE_ALL_BROWSERS,
   COMMAND_RERUN_FAILED,
   COMMAND_UPDATE_SNAPSHOTS,
+  COMMAND_TOGGLE_WATCH,
+  COMMAND_STOP_WATCHING,
   countSelectedTests,
   describeTarget,
   failedTargets,
@@ -39,6 +41,7 @@ import {
 import { dropFileResults, formatHover, mergeResults, resultKey } from './hover';
 import { editorPathsFor } from './paths';
 import { testSymbols } from './symbols';
+import { describeItem, resolveTargets, sameItem, toggleItem, triggeredItems, type WatchItem } from './watch';
 import { runList } from './discovery';
 import { allSelected, isTestSelected, parseProjectsSetting, resolveSelection, selectAll, toggleProject } from './selection';
 import { readBrowserPreference, readSelections, readTracePreference, stateDir, writeBrowserPreference, writeSelection, writeTracePreference } from './store';
@@ -633,6 +636,8 @@ documents.onDidSave((event) => {
       }
     }
     if (changed) await reporter.refreshCodeLenses();
+    // Watch: after discovery, so a watched test is found at its new line.
+    scheduleWatchRun(ws, file);
   })();
 });
 
@@ -698,7 +703,13 @@ connection.onCodeAction((params) => {
     actions.push(action('Playwright: Run file', COMMAND_RUN_FILE, [{ uri }]));
     const scope = location.kind === 'file' ? 'in file' : `of ${location.kind} at cursor`;
     actions.push(action(`Playwright: Update snapshots ${scope}`, COMMAND_UPDATE_SNAPSHOTS, [{ uri, line: line0 }]));
+    const watches = ctx.ws.watches ?? [];
+    const mark = (item: WatchItem | null) => (item && watches.some((w) => sameItem(w, item)) ? 'x' : ' ');
+    const testItem = watchItemAt(ctx.config, ctx.file, line0, 'test');
+    if (testItem) actions.push(action(`Playwright: [${mark(testItem)}] Watch test at cursor`, COMMAND_TOGGLE_WATCH, [{ uri, line: line0, scope: 'test' }]));
+    actions.push(action(`Playwright: [${mark(watchItemAt(ctx.config, ctx.file, line0, 'file'))}] Watch file`, COMMAND_TOGGLE_WATCH, [{ uri, line: line0, scope: 'file' }]));
   }
+  if (ws?.watches && ws.watches.length > 0) actions.push(action(`Playwright: Stop watching (${ws.watches.length})`, COMMAND_STOP_WATCHING, [{ uri }]));
   if (ws?.lastRun) actions.push(action('Playwright: Re-run last', COMMAND_RERUN_LAST, [{ uri }]));
   const failedCount = ws?.failed?.targets.length ?? 0;
   if (failedCount > 0) actions.push(action(`Playwright: Re-run failed (${failedCount})`, COMMAND_RERUN_FAILED, [{ uri }]));
@@ -805,7 +816,7 @@ function writeLog(ws: Workspace, request: RunRequest, result: RunResult | null, 
 
 async function startRun(ws: Workspace, location: TestLocation, config: PlaywrightConfig, trigger: RunTrigger, updateSnapshots = false): Promise<void> {
   const displayFile = path.relative(config.configDir, location.file);
-  const target = describeTarget(location, config);
+  const target = describeTarget(location, config, trigger);
   const multiProject = config.projects.length >= 2;
   // Count of discovered specs in the target that run in a selected project (feature 005).
   const count = countSelectedTests(config.tests, location, config.selection);
@@ -995,6 +1006,91 @@ async function runAtCursor(uri: string, line0: number): Promise<void> {
   if (!ctx) return notPlaywright(uri);
   const location = resolveTestLocation(selectedTests(ctx.config, ctx.file), ctx.file, line0 + 1);
   await startRun(ctx.ws, location, ctx.config, 'cursor');
+}
+
+// ---------------------------------------------------------------------------
+// Watch: saving re-runs watched files and tests
+// ---------------------------------------------------------------------------
+
+const WATCH_DEBOUNCE_MS = 300;
+const watchTimers = new Map<Workspace, { timer: NodeJS.Timeout; files: Set<string> }>();
+
+/** The watch item for the test at the cursor (scope `test`, null outside a test) or for the file. */
+function watchItemAt(config: PlaywrightConfig, file: string, line0: number, scope: 'test' | 'file'): WatchItem | null {
+  if (scope === 'file') return { configPath: config.configPath, file, titlePath: null };
+  const location = resolveTestLocation(selectedTests(config, file), file, line0 + 1);
+  if (location.kind !== 'test') return null;
+  const test = config.tests.find((t) => t.file === file && t.line === location.line);
+  return test ? { configPath: config.configPath, file, titlePath: test.titlePath } : null;
+}
+
+async function toggleWatchCommand(uri: string, line0: number, scope: 'test' | 'file'): Promise<void> {
+  const gated = gatedWorkspace(uri);
+  if (gated) return refuseNotEnabled(gated);
+  const { ctx } = testFileContext(uri);
+  if (!ctx) return notPlaywright(uri);
+  const item = watchItemAt(ctx.config, ctx.file, line0, scope);
+  if (!item) {
+    reporter.showWarning('Playwright: no test at the cursor to watch');
+    return;
+  }
+  const watches = (ctx.ws.watches ??= []);
+  const on = toggleItem(watches, item);
+  const label = describeItem(item, ctx.config);
+  reporter.log(`playwright: ${on ? 'watching' : 'stopped watching'} ${label} (${watches.length} watched)`);
+  // Zed caches the code action menu per cursor position, so the new state is confirmed here.
+  reporter.showInfo(on ? `Playwright: watching ${label}; saving a file re-runs it` : `Playwright: stopped watching ${label}`);
+}
+
+function stopWatchingCommand(uri?: string): void {
+  const file = uri ? toPath(uri) : null;
+  const targets = file ? [workspaceForFile(file)].filter((w): w is Workspace => w !== null) : [...workspaces.values()];
+  let count = 0;
+  for (const ws of targets) {
+    count += ws.watches?.length ?? 0;
+    ws.watches = [];
+    const pending = watchTimers.get(ws);
+    if (pending) clearTimeout(pending.timer);
+    watchTimers.delete(ws);
+  }
+  reporter.log(`playwright: stopped watching ${count} item(s)`);
+  reporter.showInfo(count > 0 ? `Playwright: stopped watching ${count} item(s)` : 'Playwright: nothing is watched');
+}
+
+/** Collects saves for a moment, so a "save all" starts one run, then runs what they trigger. */
+function scheduleWatchRun(ws: Workspace, savedFile: string): void {
+  if (!ws.watches || ws.watches.length === 0) return;
+  const pending = watchTimers.get(ws);
+  if (pending) clearTimeout(pending.timer);
+  const files = pending?.files ?? new Set<string>();
+  files.add(savedFile);
+  const timer = setTimeout(() => {
+    watchTimers.delete(ws);
+    void runWatched(ws, files);
+  }, WATCH_DEBOUNCE_MS);
+  watchTimers.set(ws, { timer, files });
+}
+
+async function runWatched(ws: Workspace, savedFiles: Set<string>): Promise<void> {
+  const watches = ws.watches ?? [];
+  for (const config of ws.configs) {
+    if (!config.supported) continue;
+    const items: WatchItem[] = [];
+    for (const saved of savedFiles) {
+      for (const item of triggeredItems(watches, config, saved)) if (!items.some((i) => sameItem(i, item))) items.push(item);
+    }
+    if (items.length === 0) continue;
+    const { targets, missing } = resolveTargets(items, config);
+    if (missing.length > 0) {
+      ws.watches = watches.filter((w) => !missing.some((m) => sameItem(m, w)));
+      const names = missing.map((m) => describeItem(m, config)).join(', ');
+      reporter.log(`playwright: stopped watching ${names}: no such test after the last discovery`);
+      reporter.showWarning(`Playwright: stopped watching ${names}; the test is gone`);
+    }
+    if (targets.length === 0) continue;
+    reporter.log(`playwright: watch run for ${[...savedFiles].map((f) => path.relative(ws.rootPath, f)).join(', ')}`);
+    await startRun(ws, locationForTargets(targets), config, 'watch');
+  }
 }
 
 /** Runs what the cursor points at (test, describe or file) with `--update-snapshots`. */
@@ -1216,7 +1312,7 @@ async function selectAllProjectsCommand(uri: string): Promise<void> {
 }
 
 connection.onExecuteCommand(async (params) => {
-  const arg = (params.arguments?.[0] ?? {}) as { uri?: string; line?: number; project?: string };
+  const arg = (params.arguments?.[0] ?? {}) as { uri?: string; line?: number; project?: string; scope?: string };
   try {
     switch (params.command) {
       case COMMAND_RUN_AT_CURSOR:
@@ -1232,6 +1328,13 @@ connection.onExecuteCommand(async (params) => {
         break;
       case COMMAND_RERUN_FAILED:
         await rerunFailed(arg.uri);
+        break;
+      case COMMAND_TOGGLE_WATCH:
+        if (typeof arg.uri === 'string' && typeof arg.line === 'number') await toggleWatchCommand(arg.uri, arg.line, arg.scope === 'file' ? 'file' : 'test');
+        else reporter.showError('Playwright: watch needs a document and a line');
+        break;
+      case COMMAND_STOP_WATCHING:
+        stopWatchingCommand(arg.uri);
         break;
       case COMMAND_UPDATE_SNAPSHOTS:
         if (typeof arg.uri === 'string' && typeof arg.line === 'number') await updateSnapshots(arg.uri, arg.line);
@@ -1319,6 +1422,8 @@ connection.onRequest(STATUS_REQUEST, () =>
 
 // Feature 008: no viewer outlives the server (research R7). Feature 009: nor does a browser server (FR-011).
 connection.onShutdown(() => {
+  for (const { timer } of watchTimers.values()) clearTimeout(timer);
+  watchTimers.clear();
   viewers.closeAll();
   browsers.closeAll();
 });

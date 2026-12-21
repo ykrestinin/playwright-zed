@@ -25,7 +25,7 @@ export function runLogFor(rootPath: string): string {
  */
 export function formatRunLog(request: RunRequest, result: RunResult | null, finishedAt: string | null): string {
   const config = request.config;
-  const target = describeTarget(request.location, config);
+  const target = describeTarget(request.location, config, request.trigger);
   const lines = [
     `# Playwright run ${request.id} (${request.trigger}, ${target})`,
     `# projects: ${request.projects.length > 0 ? request.projects.join(', ') : '-'}`,

@@ -86,7 +86,7 @@ export function buildConfig(configPath: string): PlaywrightConfig | null {
   };
 }
 
-function isWithin(parent: string, child: string): boolean {
+export function isWithin(parent: string, child: string): boolean {
   const rel = path.relative(parent, child);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }

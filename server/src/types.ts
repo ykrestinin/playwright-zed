@@ -69,13 +69,13 @@ export interface TestLocation {
   also?: TestTarget[];
 }
 
-/** One test by its file and 1-based title line, as Playwright's `file:line` filter takes it. */
+/** One test by its file and 1-based title line, as Playwright's `file:line` filter takes it; without a line, the whole file. */
 export interface TestTarget {
   file: string;
-  line: number;
+  line?: number;
 }
 
-export type RunTrigger = 'cursor' | 'file' | 'rerun' | 'failed';
+export type RunTrigger = 'cursor' | 'file' | 'rerun' | 'failed' | 'watch';
 
 export interface RunRequest {
   id: string;
@@ -279,6 +279,8 @@ export interface Workspace {
   outputFile: string | null;
   /** Feature 008: trace records of the latest finished run, null before the first run ends. */
   traces: { runId: string; records: TraceRecord[] } | null;
+  /** Watched files and tests (watch.ts); saving re-runs them. */
+  watches?: import('./watch').WatchItem[];
   /** Latest result per test (key `file:line`), merged across runs; a file's entries go when it is edited. */
   results?: Map<string, TestResultRecord[]>;
   /** The tests that failed in the latest finished run, for "Re-run failed"; absent or empty when none did. */
