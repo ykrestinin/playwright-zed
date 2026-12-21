@@ -70,6 +70,20 @@ export class Reporter {
       .then((choice) => (choice ? (choice.title as DiscoveryAnswer) : null));
   }
 
+  /** Asks with buttons (`window/showMessageRequest`); null when dismissed or not answered. */
+  ask(message: string, ...choices: string[]): Promise<string | null> {
+    return this.connection.window
+      .showInformationMessage(message, ...choices.map((title) => ({ title })))
+      .then((choice) => choice?.title ?? null, () => null);
+  }
+
+  /** Inserts text at a position of a document through `workspace/applyEdit`; true when applied. */
+  insertText(uri: string, line: number, character: number, text: string): Promise<boolean> {
+    return this.connection.workspace
+      .applyEdit({ label: 'Insert locator', edit: { changes: { [uri]: [{ range: { start: { line, character }, end: { line, character } }, newText: text }] } } })
+      .then((result) => result.applied, () => false);
+  }
+
   /** Sends the `window/showMessage` notification (the library helpers would send a request). */
   private showMessage(type: MessageType, message: string): void {
     void this.connection.sendNotification(ShowMessageNotification.type, { type, message });

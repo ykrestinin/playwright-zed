@@ -31,6 +31,10 @@ import {
   COMMAND_UPDATE_SNAPSHOTS,
   COMMAND_TOGGLE_WATCH,
   COMMAND_STOP_WATCHING,
+  COMMAND_PICK_LOCATOR,
+  COMMAND_CANCEL_PICK_LOCATOR,
+  COMMAND_HIGHLIGHT_LOCATOR,
+  COMMAND_HIDE_HIGHLIGHT,
   countSelectedTests,
   describeTarget,
   failedTargets,
@@ -41,6 +45,7 @@ import {
 import { dropFileResults, formatHover, mergeResults, resultKey } from './hover';
 import { editorPathsFor } from './paths';
 import { testSymbols } from './symbols';
+import { DebugControllerClient, locatorAt } from './controller';
 import { describeItem, resolveTargets, sameItem, toggleItem, triggeredItems, type WatchItem } from './watch';
 import { runList } from './discovery';
 import { allSelected, isTestSelected, parseProjectsSetting, resolveSelection, selectAll, toggleProject } from './selection';
@@ -729,6 +734,17 @@ connection.onCodeAction((params) => {
     actions.push(action(`Playwright: [${browserPreference.enabled ? 'x' : ' '}] Show browser`, COMMAND_TOGGLE_SHOW_BROWSER, [{ uri }]));
     if (browserPreference.enabled || browsers.has(owner.ws.rootPath)) actions.push(action('Playwright: Close all browsers', COMMAND_CLOSE_ALL_BROWSERS, [{ uri }]));
   }
+  // Locators: pick one in the browser, or highlight the one on the cursor's line while a browser is open.
+  if (owner) {
+    const picking = picks.has(owner.config.configPath);
+    actions.push(action(picking ? 'Playwright: Cancel pick locator' : 'Playwright: Pick locator', picking ? COMMAND_CANCEL_PICK_LOCATOR : COMMAND_PICK_LOCATOR, [{ uri, line: params.range.start.line, character: params.range.start.character }]));
+    if (browsers.has(owner.ws.rootPath)) {
+      const lineText = documents.get(uri)?.getText({ start: { line: params.range.start.line, character: 0 }, end: { line: params.range.start.line + 1, character: 0 } }) ?? '';
+      const locator = locatorAt(lineText.replace(/\r?\n$/, ''), params.range.start.character);
+      if (locator) actions.push(action(`Playwright: Highlight locator ${locator.length > 60 ? `${locator.slice(0, 57)}...` : locator}`, COMMAND_HIGHLIGHT_LOCATOR, [{ uri, locator }]));
+      if (highlighted.has(owner.config.configPath)) actions.push(action('Playwright: Hide locator highlight', COMMAND_HIDE_HIGHLIGHT, [{ uri }]));
+    }
+  }
   // Feature 005: the project picker, one entry per project, from any served file of the config.
   if (owner && owner.config.projects.length >= 2) {
     for (const name of owner.config.projects) {
@@ -1093,6 +1109,119 @@ async function runWatched(ws: Workspace, savedFiles: Set<string>): Promise<void>
   }
 }
 
+// ---------------------------------------------------------------------------
+// Locators: pick in the browser and highlight, through the debug controller
+// ---------------------------------------------------------------------------
+
+/** Open pick sessions per configuration: the controller connection and where to insert the result. */
+const picks = new Map<string, { client: DebugControllerClient; uri: string; line: number; character: number }>();
+/** Configurations whose browser currently shows a locator highlight. */
+const highlighted = new Set<string>();
+
+/** The configuration's kept browser server (feature 009), started when needed; null after an error was shown. */
+async function browserEndpointFor(config: PlaywrightConfig, rootPath: string): Promise<string | null> {
+  const ensured = await browsers.ensure(config, rootPath);
+  if (ensured.ok) return ensured.wsEndpoint;
+  reporter.log(`playwright: browser server failed: ${ensured.detail}`);
+  reporter.showError(`Playwright could not start the browser server.\nCommand: ${ensured.command}\n${ensured.detail}`);
+  return null;
+}
+
+async function pickLocatorCommand(uri: string, line: number, character: number): Promise<void> {
+  const gated = gatedWorkspace(uri);
+  if (gated) return refuseNotEnabled(gated);
+  const owner = configForDocument(uri);
+  if (!owner) return notPlaywright(uri);
+  const { config, ws } = owner;
+  picks.get(config.configPath)?.client.close();
+  const endpoint = await browserEndpointFor(config, ws.rootPath);
+  if (!endpoint) return;
+  let client: DebugControllerClient;
+  try {
+    client = await DebugControllerClient.connect(endpoint, {
+      onInspect: (event) => void finishPick(config, event.locator),
+      onClose: () => {
+        if (picks.get(config.configPath)?.client === client) picks.delete(config.configPath);
+      },
+    });
+    picks.set(config.configPath, { client, uri, line, character });
+    await client.setMode('inspecting');
+  } catch (error) {
+    picks.get(config.configPath)?.client.close();
+    picks.delete(config.configPath);
+    reporter.log(`playwright: pick locator failed: ${(error as Error).message}`);
+    reporter.showError(`Playwright: could not start picking a locator: ${(error as Error).message}`);
+    return;
+  }
+  reporter.log(`playwright: picking a locator in the browser of ${path.basename(config.configPath)} (${endpoint})`);
+  reporter.showInfo('Playwright: click an element in the browser to pick its locator');
+}
+
+async function finishPick(config: PlaywrightConfig, locator: string): Promise<void> {
+  const pick = picks.get(config.configPath);
+  if (!pick) return;
+  picks.delete(config.configPath);
+  await pick.client.setMode('none').catch(() => undefined);
+  pick.client.close();
+  reporter.log(`playwright: picked locator ${locator}`);
+  const choice = await reporter.ask(`Playwright: picked ${locator}`, 'Insert at cursor');
+  if (choice !== 'Insert at cursor') return;
+  const inserted = await reporter.insertText(pick.uri, pick.line, pick.character, locator);
+  if (!inserted) reporter.showWarning(`Playwright: could not insert the locator; it is ${locator}`);
+}
+
+async function cancelPickCommand(uri: string): Promise<void> {
+  const owner = configForDocument(uri);
+  const pick = owner ? picks.get(owner.config.configPath) : undefined;
+  if (!owner || !pick) {
+    reporter.showInfo('Playwright: no locator pick in progress');
+    return;
+  }
+  picks.delete(owner.config.configPath);
+  await pick.client.setMode('none').catch(() => undefined);
+  pick.client.close();
+  reporter.log('playwright: locator pick cancelled');
+  reporter.showInfo('Playwright: locator pick cancelled');
+}
+
+/** Runs one call on a short-lived controller connection to the configuration's running browser server. */
+async function withController(uri: string, what: string, act: (client: DebugControllerClient, config: PlaywrightConfig) => Promise<unknown>): Promise<void> {
+  const gated = gatedWorkspace(uri);
+  if (gated) return refuseNotEnabled(gated);
+  const owner = configForDocument(uri);
+  if (!owner) return notPlaywright(uri);
+  const endpoint = browsers.list(owner.ws.rootPath).find((b) => b.configPath === owner.config.configPath && b.state === 'ready')?.wsEndpoint;
+  if (!endpoint) {
+    reporter.showInfo('Playwright: no browser is open; turn on "Show browser" and run a test, or pick a locator');
+    return;
+  }
+  let client: DebugControllerClient | null = null;
+  try {
+    client = await DebugControllerClient.connect(endpoint);
+    await act(client, owner.config);
+  } catch (error) {
+    reporter.log(`playwright: ${what} failed: ${(error as Error).message}`);
+    reporter.showWarning(`Playwright: could not ${what}: ${(error as Error).message.split('\n')[0]}`);
+  } finally {
+    client?.close();
+  }
+}
+
+function highlightLocatorCommand(uri: string, locator: string): Promise<void> {
+  return withController(uri, 'highlight the locator', async (client, config) => {
+    await client.highlight(locator);
+    highlighted.add(config.configPath);
+    reporter.log(`playwright: highlighted ${locator}`);
+  });
+}
+
+function hideHighlightCommand(uri: string): Promise<void> {
+  return withController(uri, 'hide the highlight', async (client, config) => {
+    await client.hideHighlight();
+    highlighted.delete(config.configPath);
+  });
+}
+
 /** Runs what the cursor points at (test, describe or file) with `--update-snapshots`. */
 async function updateSnapshots(uri: string, line0: number): Promise<void> {
   const gated = gatedWorkspace(uri);
@@ -1312,7 +1441,7 @@ async function selectAllProjectsCommand(uri: string): Promise<void> {
 }
 
 connection.onExecuteCommand(async (params) => {
-  const arg = (params.arguments?.[0] ?? {}) as { uri?: string; line?: number; project?: string; scope?: string };
+  const arg = (params.arguments?.[0] ?? {}) as { uri?: string; line?: number; character?: number; project?: string; scope?: string; locator?: string };
   try {
     switch (params.command) {
       case COMMAND_RUN_AT_CURSOR:
@@ -1335,6 +1464,20 @@ connection.onExecuteCommand(async (params) => {
         break;
       case COMMAND_STOP_WATCHING:
         stopWatchingCommand(arg.uri);
+        break;
+      case COMMAND_PICK_LOCATOR:
+        if (typeof arg.uri === 'string') await pickLocatorCommand(arg.uri, arg.line ?? 0, arg.character ?? 0);
+        else reporter.showError('Playwright: pick locator needs a document');
+        break;
+      case COMMAND_CANCEL_PICK_LOCATOR:
+        if (typeof arg.uri === 'string') await cancelPickCommand(arg.uri);
+        break;
+      case COMMAND_HIGHLIGHT_LOCATOR:
+        if (typeof arg.uri === 'string' && typeof arg.locator === 'string') await highlightLocatorCommand(arg.uri, arg.locator);
+        else reporter.showError('Playwright: highlight locator needs a document and a locator');
+        break;
+      case COMMAND_HIDE_HIGHLIGHT:
+        if (typeof arg.uri === 'string') await hideHighlightCommand(arg.uri);
         break;
       case COMMAND_UPDATE_SNAPSHOTS:
         if (typeof arg.uri === 'string' && typeof arg.line === 'number') await updateSnapshots(arg.uri, arg.line);
@@ -1423,6 +1566,8 @@ connection.onRequest(STATUS_REQUEST, () =>
 // Feature 008: no viewer outlives the server (research R7). Feature 009: nor does a browser server (FR-011).
 connection.onShutdown(() => {
   for (const { timer } of watchTimers.values()) clearTimeout(timer);
+  for (const pick of picks.values()) pick.client.close();
+  picks.clear();
   watchTimers.clear();
   viewers.closeAll();
   browsers.closeAll();

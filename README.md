@@ -225,6 +225,8 @@ workspace folder.
 | See a test's last result         | hover over the test's title line after a run                                       |
 | Jump to a test by its title      | `cmd-t` (`project symbols: toggle`), type part of the title                        |
 | Re-run tests on every save       | `ctrl-.` in a test or file, **Playwright: [ ] Watch test at cursor** / **Watch file** |
+| Pick a locator in the browser    | `ctrl-.` anywhere in the project, **Playwright: Pick locator**, click an element    |
+| Highlight a locator              | `ctrl-.` on a line with `getBy…`/`locator(…)` while a browser is open               |
 | Enable discovery after "Not now" | `ctrl-.` in any file of that folder, **Playwright: Enable test discovery**         |
 | Choose the projects (browsers)   | `ctrl-.` in any file of the config, toggle **Playwright: [ ] <project>**            |
 | Run in every project             | `ctrl-.`, **Playwright: Select all projects**                                      |
@@ -258,6 +260,16 @@ Notes:
   test is found by its title, so it is still run after its line moves; a renamed test drops
   off the list with a warning. **Playwright: Stop watching (N)** clears the list. A watch run
   starts like any other run, so it cancels a run in progress.
+- **Pick locator** opens the configuration's kept browser (the one **Show browser** uses;
+  it starts if needed and shows a blank page when no test has run in it yet) in Playwright's
+  inspect mode. Click an element: the notification shows its locator, and **Insert at
+  cursor** puts it where you opened the menu. **Playwright: Cancel pick locator** stops it.
+- **Highlight locator** outlines in that browser the elements the locator on the cursor's
+  line matches (the chain from `getBy…` or `locator(…)` up to the action, such as
+  `getByRole('row').filter({ hasText: 'x' }).first()`). It is offered while the browser is
+  open, so after a pick or a run with **Show browser** on; **Hide locator highlight** clears
+  it. Upstream highlights as the cursor moves; Zed gives a language server no cursor events,
+  so here it is a menu entry.
 - A failing test leaves an error marker at the failing line until you edit the file or run
   again. With two or more projects, each failing project gets its own marker and the
   message starts with the project in brackets, for example `[mobile] adds numbers: ...`.

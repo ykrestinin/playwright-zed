@@ -18,6 +18,10 @@ export const COMMAND_RERUN_FAILED = 'playwright.rerunFailed';
 export const COMMAND_UPDATE_SNAPSHOTS = 'playwright.updateSnapshots';
 export const COMMAND_TOGGLE_WATCH = 'playwright.toggleWatch';
 export const COMMAND_STOP_WATCHING = 'playwright.stopWatching';
+export const COMMAND_PICK_LOCATOR = 'playwright.pickLocator';
+export const COMMAND_CANCEL_PICK_LOCATOR = 'playwright.cancelPickLocator';
+export const COMMAND_HIGHLIGHT_LOCATOR = 'playwright.highlightLocator';
+export const COMMAND_HIDE_HIGHLIGHT = 'playwright.hideHighlight';
 export const ALL_COMMANDS = [
   COMMAND_RUN_AT_CURSOR,
   COMMAND_RUN_FILE,
@@ -34,6 +38,10 @@ export const ALL_COMMANDS = [
   COMMAND_UPDATE_SNAPSHOTS,
   COMMAND_TOGGLE_WATCH,
   COMMAND_STOP_WATCHING,
+  COMMAND_PICK_LOCATOR,
+  COMMAND_CANCEL_PICK_LOCATOR,
+  COMMAND_HIGHLIGHT_LOCATOR,
+  COMMAND_HIDE_HIGHLIGHT,
 ];
 
 export const STEP_REPORTER_FILE = 'step-reporter.js';

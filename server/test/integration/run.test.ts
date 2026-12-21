@@ -11,7 +11,8 @@ const L = { adds: 2, parens: 7, mathDescribe: 12, mathSame: 13, stringsSame: 25,
 let client: TestClient;
 
 /** Feature 005 appends the project picker after the run actions; projects.test.ts covers it. */
-const notPicker = (title: string) => !title.startsWith('Playwright: [') && title !== 'Playwright: Select all projects';
+// Toggles, the project picker and the locator entries are tested in their own files (projects, watch, locators).
+const notPicker = (title: string) => !title.startsWith('Playwright: [') && title !== 'Playwright: Select all projects' && title !== 'Playwright: Pick locator';
 
 beforeAll(async () => {
   client = await TestClient.start(FIXTURE);
