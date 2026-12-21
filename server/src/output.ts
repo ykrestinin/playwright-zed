@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stateDir } from './store';
 import type { RunRequest, RunResult } from './types';
+import { describeTarget } from './commands';
 
 /** Feature 006 (research R4): the run log is cut here; the language server log keeps everything. */
 export const OUTPUT_CAP_BYTES = 10 * 1024 * 1024;
@@ -24,8 +25,7 @@ export function runLogFor(rootPath: string): string {
  */
 export function formatRunLog(request: RunRequest, result: RunResult | null, finishedAt: string | null): string {
   const config = request.config;
-  const displayFile = path.relative(config.configDir, request.location.file);
-  const target = request.location.line === null ? displayFile : `${displayFile}:${request.location.line}`;
+  const target = describeTarget(request.location, config);
   const lines = [
     `# Playwright run ${request.id} (${request.trigger}, ${target})`,
     `# projects: ${request.projects.length > 0 ? request.projects.join(', ') : '-'}`,

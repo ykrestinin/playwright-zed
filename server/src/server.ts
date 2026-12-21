@@ -27,7 +27,11 @@ import {
   COMMAND_TOGGLE_TRACE_VIEWER,
   COMMAND_TOGGLE_SHOW_BROWSER,
   COMMAND_CLOSE_ALL_BROWSERS,
+  COMMAND_RERUN_FAILED,
   countSelectedTests,
+  describeTarget,
+  failedTargets,
+  locationForTargets,
   resolveStepReporterPath,
   resolveTestLocation,
 } from './commands';
@@ -688,6 +692,8 @@ connection.onCodeAction((params) => {
     actions.push(action('Playwright: Run file', COMMAND_RUN_FILE, [{ uri }]));
   }
   if (ws?.lastRun) actions.push(action('Playwright: Re-run last', COMMAND_RERUN_LAST, [{ uri }]));
+  const failedCount = ws?.failed?.targets.length ?? 0;
+  if (failedCount > 0) actions.push(action(`Playwright: Re-run failed (${failedCount})`, COMMAND_RERUN_FAILED, [{ uri }]));
   // Feature 006: the run log, opened through window/showDocument.
   if (ws?.lastRun && ws.outputFile && clientShowsDocuments) actions.push(action('Playwright: Show last run output', COMMAND_SHOW_LAST_RUN_OUTPUT, [{ uri }]));
   const owner = configForDocument(uri);
@@ -774,7 +780,7 @@ function writeLog(ws: Workspace, request: RunRequest, result: RunResult | null, 
 
 async function startRun(ws: Workspace, location: TestLocation, config: PlaywrightConfig, trigger: RunTrigger): Promise<void> {
   const displayFile = path.relative(config.configDir, location.file);
-  const target = location.line === null ? displayFile : `${displayFile}:${location.line}`;
+  const target = describeTarget(location, config);
   const multiProject = config.projects.length >= 2;
   // Count of discovered specs in the target that run in a selected project (feature 005).
   const count = countSelectedTests(config.tests, location, config.selection);
@@ -837,16 +843,16 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
   }
 
   const previouslyPublished = publishedFiles.get(ws.rootPath) ?? new Set<string>();
-  reporter.clearDiagnostics(new Set([location.file, ...previouslyPublished]));
+  reporter.clearDiagnostics(new Set([location.file, ...(location.also ?? []).map((t) => t.file), ...previouslyPublished]));
   publishedFiles.delete(ws.rootPath);
 
-  const progress = await reporter.progressBegin(request.id, count, displayFile, multiProject ? request.projects : []);
+  const progress = await reporter.progressBegin(request.id, count, location.also ? target : displayFile, multiProject ? request.projects : []);
   reporter.log(`playwright: run ${request.id} (${trigger}, ${location.kind}) ${target} projects: ${request.projects.join(', ')}`);
   if (stepReporter.path === null) reporter.log(`playwright: run ${request.id} step reporter unavailable (${stepReporter.reason})`);
 
   // Feature 008: a single-test run with the trace viewer on follows the test in the viewer
   // (live path on testBegin, final trace on testEnd, research R2); other runs only record traces.
-  const followTrace = request.trace && location.kind === 'test';
+  const followTrace = request.trace && location.kind === 'test' && !location.also;
   const configName = path.basename(config.configPath);
   let outsideWarned = false;
   let finalShown = false;
@@ -889,6 +895,8 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
     // Feature 008: the run's traces, for "Show trace" at the cursor; a followed run that
     // produced none says so, and one without a step reporter shows its final trace here.
     ws.traces = { runId: request.id, records: result.traces };
+    // The failing tests of the newest finished run, for "Re-run failed".
+    ws.failed = { config, targets: result.status === 'error' ? [] : failedTargets(result.failures) };
     if (followTrace && tracePreference.enabled && result.status !== 'error') {
       if (result.traces.length === 0) {
         reporter.showWarning(`Playwright: no trace recorded for ${target} in this run`);
@@ -1104,6 +1112,19 @@ async function showTraceCommand(uri: string, line0: number): Promise<void> {
   if (warning) reporter.showWarning(warning);
 }
 
+/** Runs the tests that failed in the newest finished run of the document's workspace, together. */
+async function rerunFailed(uri?: string): Promise<void> {
+  const gated = uri ? gatedWorkspace(uri) : null;
+  if (gated) return refuseNotEnabled(gated);
+  const ws = workspaceWithLatestRun(uri);
+  const failed = ws?.failed;
+  if (!ws || !failed || failed.targets.length === 0) {
+    reporter.showInfo('Playwright: no failed tests in the last run');
+    return;
+  }
+  await startRun(ws, locationForTargets(failed.targets), failed.config, 'failed');
+}
+
 async function rerunLast(uri?: string): Promise<void> {
   const gated = uri ? gatedWorkspace(uri) : null;
   if (gated) return refuseNotEnabled(gated);
@@ -1170,6 +1191,9 @@ connection.onExecuteCommand(async (params) => {
         break;
       case COMMAND_RERUN_LAST:
         await rerunLast(arg.uri);
+        break;
+      case COMMAND_RERUN_FAILED:
+        await rerunFailed(arg.uri);
         break;
       case COMMAND_SHOW_LAST_RUN_OUTPUT:
         await showLastRunOutput(arg.uri);

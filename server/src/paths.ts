@@ -49,7 +49,7 @@ export class EditorPaths {
   }
 
   mapFailure(failure: Failure): Failure {
-    return { ...failure, file: this.map(failure.file) };
+    return { ...failure, file: this.map(failure.file), testFile: this.map(failure.testFile) };
   }
 
   mapTrace(record: TraceRecord): TraceRecord {

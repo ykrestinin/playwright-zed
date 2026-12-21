@@ -179,7 +179,8 @@ describe('run at cursor (US2)', () => {
     expect(atDescribe[0].title).toBe('Playwright: Run describe at cursor');
     const atTop = await client.codeActions(PASSING, L.imports);
     // feature 005 appends the project picker entries after the run actions; they are tested in projects.test.ts
-    expect(atTop.map((a: any) => a.title).filter(notPicker)).toEqual(['Playwright: Run file', 'Playwright: Re-run last', 'Playwright: Show last run output']);
+    // the previous test's run failed, so "Re-run failed" follows "Re-run last" (covered in rerun-failed.test.ts)
+    expect(atTop.map((a: any) => a.title).filter(notPicker)).toEqual(['Playwright: Run file', 'Playwright: Re-run last', 'Playwright: Re-run failed (1)', 'Playwright: Show last run output']);
     for (const a of [...atTest, ...atDescribe, ...atTop]) expect(a.kind).toBe('source.playwright');
   });
 

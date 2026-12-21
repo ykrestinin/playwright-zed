@@ -220,6 +220,7 @@ workspace folder.
 | Run a whole describe             | cursor on the `test.describe` line, same action, or **▶ Run describe**             |
 | Run the whole file               | `ctrl-.` then **Playwright: Run file**                                             |
 | Repeat the last run              | `ctrl-.` anywhere in the workspace, **Playwright: Re-run last**                    |
+| Re-run only the failed tests     | `ctrl-.` after a run with failures, **Playwright: Re-run failed (N)**              |
 | Enable discovery after "Not now" | `ctrl-.` in any file of that folder, **Playwright: Enable test discovery**         |
 | Choose the projects (browsers)   | `ctrl-.` in any file of the config, toggle **Playwright: [ ] <project>**            |
 | Run in every project             | `ctrl-.`, **Playwright: Select all projects**                                      |
@@ -234,6 +235,10 @@ Notes:
 - Runs use the file on disk. If the buffer has unsaved changes you get a warning and the
   saved version runs.
 - Starting a run while one is in progress cancels the first one.
+- **Re-run failed** runs the tests that failed in the latest finished run, all in one run,
+  each by its own title line (also when the error was raised in a helper file). It uses the
+  projects selected now, so a test that failed only in a project you deselected since then
+  runs in the selected ones.
 - A failing test leaves an error marker at the failing line until you edit the file or run
   again. With two or more projects, each failing project gets its own marker and the
   message starts with the project in brackets, for example `[mobile] adds numbers: ...`.

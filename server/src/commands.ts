@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isTestSelected, projectArgs } from './selection';
-import type { DiscoveredTest, PlaywrightConfig, ProjectSelection, TestLocation } from './types';
+import type { DiscoveredTest, Failure, PlaywrightConfig, ProjectSelection, TestLocation, TestTarget } from './types';
 
 export const COMMAND_RUN_AT_CURSOR = 'playwright.runAtCursor';
 export const COMMAND_RUN_FILE = 'playwright.runFile';
@@ -14,6 +14,7 @@ export const COMMAND_TOGGLE_TRACE_VIEWER = 'playwright.toggleTraceViewer';
 export const COMMAND_SHOW_TRACE = 'playwright.showTrace';
 export const COMMAND_TOGGLE_SHOW_BROWSER = 'playwright.toggleShowBrowser';
 export const COMMAND_CLOSE_ALL_BROWSERS = 'playwright.closeAllBrowsers';
+export const COMMAND_RERUN_FAILED = 'playwright.rerunFailed';
 export const ALL_COMMANDS = [
   COMMAND_RUN_AT_CURSOR,
   COMMAND_RUN_FILE,
@@ -26,6 +27,7 @@ export const ALL_COMMANDS = [
   COMMAND_SHOW_TRACE,
   COMMAND_TOGGLE_SHOW_BROWSER,
   COMMAND_CLOSE_ALL_BROWSERS,
+  COMMAND_RERUN_FAILED,
 ];
 
 export const STEP_REPORTER_FILE = 'step-reporter.js';
@@ -90,9 +92,36 @@ export function resolveTestLocation(tests: DiscoveredTest[], file: string, curso
 export function buildRunArgs(location: TestLocation, config: PlaywrightConfig, projects: string[] = [], reporterPath: string | null = null, trace = false, showBrowser = false): string[] {
   let target = path.relative(config.configDir, location.file);
   if (location.kind !== 'file' && location.line !== null) target = `${target}:${location.line}`;
+  const also = (location.also ?? []).map((t) => `${path.relative(config.configDir, t.file)}:${t.line}`);
   const reporters = reporterPath ? `list,json,${reporterPath}` : 'list,json';
   const extras = showBrowser ? ['--headed', '--workers', '1', '--trace', 'off'] : trace ? ['--trace', 'on'] : [];
-  return ['test', target, '-c', config.configPath, `--reporter=${reporters}`, ...projectArgs(projects, config.projects ?? []), ...extras];
+  return ['test', target, ...also, '-c', config.configPath, `--reporter=${reporters}`, ...projectArgs(projects, config.projects ?? []), ...extras];
+}
+
+/** The run's target for messages and the run log: `file`, `file:line`, or `<n> failed test(s)`. */
+export function describeTarget(location: TestLocation, config: PlaywrightConfig): string {
+  if (location.also && location.also.length > 0) return `${location.also.length + 1} failed tests`;
+  const displayFile = path.relative(config.configDir, location.file);
+  return location.line === null ? displayFile : `${displayFile}:${location.line}`;
+}
+
+/** Distinct failing tests of a run, in report order, as `file:line` targets. */
+export function failedTargets(failures: Failure[]): TestTarget[] {
+  const seen = new Set<string>();
+  const targets: TestTarget[] = [];
+  for (const f of failures) {
+    const key = `${f.testFile}:${f.testLine}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    targets.push({ file: f.testFile, line: f.testLine });
+  }
+  return targets;
+}
+
+/** A location that runs every target together: the first as a test, the rest through `also`. */
+export function locationForTargets(targets: TestTarget[]): TestLocation {
+  const [first, ...rest] = targets;
+  return { kind: 'test', file: first.file, line: first.line, ...(rest.length > 0 ? { also: rest } : {}) };
 }
 
 /**
@@ -101,6 +130,10 @@ export function buildRunArgs(location: TestLocation, config: PlaywrightConfig, p
  * the number of projects.
  */
 export function countSelectedTests(tests: DiscoveredTest[], location: TestLocation, selection?: ProjectSelection): number {
+  if (location.also && location.also.length > 0) {
+    const { also, ...single } = location;
+    return countSelectedTests(tests, single, selection) + also.reduce((n, t) => n + countSelectedTests(tests, { kind: 'test', file: t.file, line: t.line }, selection), 0);
+  }
   const inFile = tests.filter((t) => t.file === location.file && (!selection || isTestSelected(t, selection)));
   if (location.kind === 'file') return inFile.length;
   if (location.kind === 'test') return inFile.filter((t) => t.line === location.line).length;

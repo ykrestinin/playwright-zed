@@ -65,9 +65,17 @@ export interface TestLocation {
   file: string;
   /** 1-based; null for kind `file`. */
   line: number | null;
+  /** Further tests run together with this one ("Re-run failed"); absent for a single target. */
+  also?: TestTarget[];
 }
 
-export type RunTrigger = 'cursor' | 'file' | 'rerun';
+/** One test by its file and 1-based title line, as Playwright's `file:line` filter takes it. */
+export interface TestTarget {
+  file: string;
+  line: number;
+}
+
+export type RunTrigger = 'cursor' | 'file' | 'rerun' | 'failed';
 
 export interface RunRequest {
   id: string;
@@ -188,6 +196,9 @@ export interface Failure {
   line: number;
   column: number;
   title: string;
+  /** The failing test's own file and 1-based title line (the error may sit in a helper file). */
+  testFile: string;
+  testLine: number;
   /** Project the failing attempt ran in; null when the config has fewer than two projects (feature 005). */
   project: string | null;
   /** ANSI-stripped first line of the error. */
@@ -243,4 +254,6 @@ export interface Workspace {
   outputFile: string | null;
   /** Feature 008: trace records of the latest finished run, null before the first run ends. */
   traces: { runId: string; records: TraceRecord[] } | null;
+  /** The tests that failed in the latest finished run, for "Re-run failed"; absent or empty when none did. */
+  failed?: { config: PlaywrightConfig; targets: TestTarget[] };
 }

@@ -40,11 +40,11 @@ describe('EditorPaths', () => {
   it('maps failures, traces and step events', () => {
     const paths = new EditorPaths(['/work/p'], realpath);
     const result = {
-      failures: [{ file: '/private/work/p/a.spec.ts', line: 3, column: 1, title: 't', project: null, message: 'm', fullMessage: 'm' }],
+      failures: [{ file: '/private/work/p/helpers.ts', testFile: '/private/work/p/a.spec.ts', testLine: 3, line: 9, column: 1, title: 't', project: null, message: 'm', fullMessage: 'm' }],
       traces: [{ file: '/private/work/p/a.spec.ts', line: 3, column: 1, title: 't', project: null, path: '/private/work/p/test-results/t/trace.zip', finishedAt: 1 }],
     } as unknown as RunResult;
     const mapped = paths.mapResult(result);
-    expect(mapped.failures[0].file).toBe('/work/p/a.spec.ts');
+    expect(mapped.failures[0]).toMatchObject({ file: '/work/p/helpers.ts', testFile: '/work/p/a.spec.ts' });
     expect(mapped.traces[0]).toMatchObject({ file: '/work/p/a.spec.ts', path: '/work/p/test-results/t/trace.zip' });
 
     const event: StepEvent = {

@@ -70,8 +70,11 @@ export function parseRunReport(json: unknown): ParsedRun {
         const rawMessage = result?.error?.message ?? 'Test failed without an error message';
         const fullMessage = stripAnsi(rawMessage).trim();
         const loc = result?.error?.location;
+        const testFile = path.resolve(rootDir, spec.file);
         failures.push({
-          file: loc?.file ?? path.resolve(rootDir, spec.file),
+          file: loc?.file ?? testFile,
+          testFile,
+          testLine: spec.line,
           line: loc?.line ?? spec.line,
           column: loc?.column ?? spec.column,
           title: spec.title,
