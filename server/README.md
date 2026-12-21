@@ -1,14 +1,16 @@
-# playwright-zed-language-server
+# playwright-zed-lsp
 
-Language server behind the [Playwright Runner](https://github.com/radekBednarik/playwright-zed) Zed
-extension. The Zed extension installs this package from npm at runtime; you do not need to
+Language server behind the [Playwright Debugger](https://github.com/ykrestinin/playwright-zed) Zed
+extension. It is a fork of `playwright-zed-language-server`, the server of Radek Bednarik's
+[Playwright Runner](https://github.com/radekBednarik/playwright-zed), published under its own
+name so the fork can release on its own schedule. The Zed extension installs this package from npm at runtime; you do not need to
 install it yourself.
 
 It detects Playwright workspaces, discovers tests through `playwright test --list`, and runs
 tests with the `@playwright/test` package installed in your project, reporting results back to
 the editor over the Language Server Protocol.
 
-Usage: `playwright-zed-language-server --stdio`.
+Usage: `playwright-zed-lsp --stdio`.
 
 Test discovery executes the workspace's Playwright configuration and test files. Started by
 Zed 0.218 or newer (identified by `clientInfo`), the server relies on Zed's worktree trust:

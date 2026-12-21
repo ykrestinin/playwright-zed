@@ -1,12 +1,20 @@
-# Playwright Runner
+# Playwright Debugger
 
-A [Zed](https://zed.dev) extension that runs and manages [Playwright](https://playwright.dev)
-end-to-end tests from the editor. The goal is feature parity with the
+A [Zed](https://zed.dev) extension that runs, debugs and manages
+[Playwright](https://playwright.dev) end-to-end tests from the editor.
+
+Playwright Debugger is a fork of [Playwright Runner](https://github.com/radekBednarik/playwright-zed)
+by Radek Bednarik, extended with breakpoint debugging, locator tuning while paused and
+Playwright snippets. It ships its own build of the language server as the npm package
+`playwright-zed-lsp`; everything else that Playwright Runner does works the same way here.
+Install only one of the two extensions: both start a Playwright language server on the same
+files. The goal is feature parity with the
 [Playwright VS Code extension](https://github.com/microsoft/playwright-vscode), delivered
 through the surfaces Zed gives extensions. Progress per upstream capability is tracked in
 [docs/parity.md](docs/parity.md).
 
-Documentation with screenshots: https://radekbednarik.github.io/playwright-zed/
+Playwright Runner's documentation with screenshots, which applies to the shared features:
+https://radekbednarik.github.io/playwright-zed/
 
 **Work in progress.** Today the extension runs a test, a `describe` group or a file from
 the editor, re-runs the last run, picks the Playwright projects (browsers) a run uses,
@@ -16,7 +24,7 @@ that stays open between runs, debugs tests with breakpoints through Zed's JavaSc
 debugger, and adds Playwright snippets. The remaining upstream capabilities are listed with their
 status in [docs/parity.md](docs/parity.md). Expect rough edges, breaking changes between
 minor versions, and gaps compared to the VS Code extension. Bug reports and feedback are
-welcome in the [issue tracker](https://github.com/radekBednarik/playwright-zed/issues).
+welcome in the [issue tracker](https://github.com/ykrestinin/playwright-zed/issues).
 
 This is an independent community extension. It is not affiliated with, endorsed by, or
 maintained by Microsoft or the Playwright team. "Playwright" is a trademark of Microsoft
@@ -44,10 +52,12 @@ Contents: [Requirements](#requirements), [Install](#install), [What it does](#wh
 ## Install
 
 **From the Zed extension registry.** Open `zed: extensions` and search for
-**Playwright Runner**. The listing is under review in the Zed extension registry
-([zed-industries/extensions#7975](https://github.com/zed-industries/extensions/pull/7975));
-the submission process is described in
-[docs/publishing.md](docs/publishing.md). Until the review completes, install from source.
+**Playwright Debugger**. The listing is under review in the Zed extension registry
+([zed-industries/extensions#8709](https://github.com/zed-industries/extensions/pull/8709)).
+Until the review completes, install from source. If you have **Playwright Runner** or an
+earlier **Playwright Debugger** (0.1, debugger only) installed, uninstall it first: two
+Playwright language servers would serve the same files, and two debug locators would offer
+every Debug entry twice.
 
 **From source**, for the unreleased version or while the registry listing is under review:
 
@@ -68,8 +78,8 @@ the submission process is described in
    [zed-industries/zed#60405](https://github.com/zed-industries/zed/issues/60405) (the
    remote variant of the same mechanism).
 
-The extension installs the language server package `playwright-zed-language-server`
-from npm on first use. Nothing is bundled. To run a locally built server instead, see
+The extension installs the language server package `playwright-zed-lsp` from npm on first
+use. Nothing is bundled. To run a locally built server instead, see
 [Building from the repository](#building-from-the-repository).
 
 ## What it does
@@ -165,7 +175,8 @@ outside the repository:
 
 Set `PLAYWRIGHT_ZED_STATE_DIR` in the environment Zed starts from to move it. The folder
 holds `project-selection.json`, `trace-viewer.json`, `show-browser.json` and a `runs/`
-folder with the latest run output per workspace.
+folder with the latest run output per workspace. The folder keeps Playwright Runner's
+name, so choices made with Playwright Runner carry over.
 
 ## Usage
 
@@ -594,7 +605,7 @@ offer it.
 
 ## Getting help
 
-Open an issue at https://github.com/radekBednarik/playwright-zed/issues. Helpful in a
+Open an issue at https://github.com/ykrestinin/playwright-zed/issues. Helpful in a
 report:
 
 - Your Zed version (`zed: about`), the extension version (`zed: extensions`), your
@@ -622,7 +633,7 @@ cannot load a dev extension from a WSL path).
    (cd fixtures/sample-project && npm install && npx playwright install chromium)
    ```
 2. To use the local server build instead of the published npm package, set
-   `PLAYWRIGHT_ZED_SERVER_ENTRY=<repo>/server/bin/playwright-zed-language-server.js`. The
+   `PLAYWRIGHT_ZED_SERVER_ENTRY=<repo>/server/bin/playwright-zed-lsp.js`. The
    extension reads it from the shell environment Zed loads for the project, so either export
    it in your shell profile (`~/.bashrc`, `~/.profile`) or start `zed` from a shell where it
    is exported; a one-off `export` in another terminal is not enough.
@@ -643,7 +654,7 @@ After a Rust change run `zed: install dev extension` again, then
    cd fixtures/sample-project && zed --foreground .
    ```
 2. `ctrl-shift-p`, run `zed: install dev extension`, choose the repository root.
-3. `zed: extensions` must list **Playwright Runner 0.8.0**.
+3. `zed: extensions` must list **Playwright Debugger 0.9.0**.
 4. `zed: open settings`, add `"code_lens": "on"`.
 5. Zed 0.218+ asks whether you trust the folder; trust it. (Older Zed instead shows the
    Playwright notification for `sample-project`; click **Run discovery**.) Open

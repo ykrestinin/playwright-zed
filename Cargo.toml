@@ -1,9 +1,9 @@
 [package]
-name = "playwright-zed"
-version = "0.8.0"
+name = "playwright-debugger"
+version = "0.9.0"
 edition = "2021"
 license = "MIT"
-description = "Zed extension shell for the Playwright language server"
+description = "Zed extension shell for Playwright Debugger: the Playwright language server and a debug locator"
 publish = false
 
 [lib]

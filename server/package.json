@@ -1,7 +1,7 @@
 {
-  "name": "playwright-zed-language-server",
-  "version": "0.8.0",
-  "description": "Language server for the Playwright Runner Zed extension: discovers and runs Playwright tests in your workspace (community project, not affiliated with Microsoft)",
+  "name": "playwright-zed-lsp",
+  "version": "0.9.0",
+  "description": "Language server for the Playwright Debugger Zed extension: discovers and runs Playwright tests in your workspace. Fork of playwright-zed-language-server by Radek Bednarik (community project, not affiliated with Microsoft)",
   "keywords": [
     "playwright",
     "zed",
@@ -9,16 +9,20 @@
     "lsp",
     "testing"
   ],
-  "homepage": "https://github.com/radekBednarik/playwright-zed#readme",
+  "homepage": "https://github.com/ykrestinin/playwright-zed#readme",
   "license": "MIT",
+  "author": "Yury Krestinin",
+  "contributors": [
+    "Radek Bednarik (original author of playwright-zed-language-server)"
+  ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/radekBednarik/playwright-zed.git",
+    "url": "git+https://github.com/ykrestinin/playwright-zed.git",
     "directory": "server"
   },
   "type": "commonjs",
   "bin": {
-    "playwright-zed-language-server": "bin/playwright-zed-language-server.js"
+    "playwright-zed-lsp": "bin/playwright-zed-lsp.js"
   },
   "files": [
     "bin/",

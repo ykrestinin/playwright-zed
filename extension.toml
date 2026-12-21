@@ -1,14 +1,14 @@
-id = "playwright-runner-lsp"
-name = "Playwright Runner"
-version = "0.8.0"
+id = "playwright-debugger"
+name = "Playwright Debugger"
+version = "0.9.0"
 schema_version = 1
 snippets = ["./snippets/typescript.json", "./snippets/tsx.json", "./snippets/javascript.json"]
-authors = ["Radek Bednarik <radek.bednarik@tesena.com>"]
-description = "Work in progress. Run Playwright end-to-end tests from Zed: run at cursor, run file, re-run last, pick the projects (browsers) to run in, see the executing step and step durations inline, open the run output, record traces and open them in Playwright's trace viewer, show the browser and keep it open between runs, with results in the editor. Community extension, not affiliated with or endorsed by Microsoft."
-repository = "https://github.com/radekBednarik/playwright-zed"
+authors = ["Yury Krestinin", "Radek Bednarik <radek.bednarik@tesena.com>"]
+description = "Run and debug Playwright tests in Zed: breakpoints in spec files, locators tried in the browser console while paused, run at cursor or file, project picker, step durations inline, run output, trace viewer, kept browser, plus 42 Playwright snippets. Based on Playwright Runner by Radek Bednarik. Community extension, not affiliated with or endorsed by Microsoft."
+repository = "https://github.com/ykrestinin/playwright-zed"
 
 capabilities = [
-  { kind = "npm:install", package = "playwright-zed-language-server" },
+  { kind = "npm:install", package = "playwright-zed-lsp" },
 ]
 
 [language_servers.playwright]

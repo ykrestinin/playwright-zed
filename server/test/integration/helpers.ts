@@ -12,7 +12,7 @@ export const FAILING = path.join(FIXTURE, 'tests/failing.spec.ts');
 export const CONFIG = path.join(FIXTURE, 'playwright.config.ts');
 export const SLOW = path.join(FIXTURE, 'tests/slow.spec.ts');
 export const HELPER = path.join(FIXTURE, 'tests/helpers/steps.ts');
-const BIN = path.join(REPO_ROOT, 'server/bin/playwright-zed-language-server.js');
+const BIN = path.join(REPO_ROOT, 'server/bin/playwright-zed-lsp.js');
 
 export interface Message {
   method: string;

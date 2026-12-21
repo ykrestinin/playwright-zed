@@ -1,6 +1,6 @@
 //! Zed extension shell for Playwright.
 //!
-//! The shell has one job: make sure the `playwright-zed-language-server` npm package is
+//! The shell has one job: make sure the `playwright-zed-lsp` npm package is
 //! installed in the extension's work directory and tell Zed how to start it for TypeScript,
 //! TSX and JavaScript worktrees. All Playwright logic lives in that server.
 //!
@@ -10,10 +10,10 @@
 pub mod debug_locator;
 
 /// npm package that contains the language server.
-pub const SERVER_PACKAGE: &str = "playwright-zed-language-server";
+pub const SERVER_PACKAGE: &str = "playwright-zed-lsp";
 
 /// Server version this shell was built against. Bump together with `server/package.json`.
-pub const PINNED_SERVER_VERSION: &str = "0.8.0";
+pub const PINNED_SERVER_VERSION: &str = "0.9.0";
 
 /// Environment variable that points at a local server entry during development.
 pub const DEV_SERVER_ENTRY_VAR: &str = "PLAYWRIGHT_ZED_SERVER_ENTRY";
@@ -74,7 +74,7 @@ mod tests {
     fn server_entry_points_into_node_modules() {
         assert_eq!(
             server_entry("/work/dir"),
-            "/work/dir/node_modules/playwright-zed-language-server/bin/playwright-zed-language-server.js"
+            "/work/dir/node_modules/playwright-zed-lsp/bin/playwright-zed-lsp.js"
         );
     }
 
