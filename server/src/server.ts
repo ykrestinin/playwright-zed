@@ -38,6 +38,7 @@ import {
 } from './commands';
 import { dropFileResults, formatHover, mergeResults, resultKey } from './hover';
 import { editorPathsFor } from './paths';
+import { testSymbols } from './symbols';
 import { runList } from './discovery';
 import { allSelected, isTestSelected, parseProjectsSetting, resolveSelection, selectAll, toggleProject } from './selection';
 import { readBrowserPreference, readSelections, readTracePreference, stateDir, writeBrowserPreference, writeSelection, writeTracePreference } from './store';
@@ -402,6 +403,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       codeLensProvider: { resolveProvider: false },
       inlayHintProvider: { resolveProvider: false },
       hoverProvider: true,
+      workspaceSymbolProvider: true,
       executeCommandProvider: { commands: ALL_COMMANDS },
       workspace: { workspaceFolders: { supported: true, changeNotifications: true } },
     },
@@ -727,6 +729,12 @@ connection.onCodeAction((params) => {
     }
   }
   return actions;
+});
+
+// Every discovered test as a workspace symbol, for the editor's project symbol search.
+connection.onWorkspaceSymbol((params) => {
+  const configs = [...workspaces.values()].filter((ws) => ws.discovery === 'enabled').flatMap((ws) => ws.configs);
+  return testSymbols(configs, params.query);
 });
 
 // The last result of the test whose title line the pointer is on (from any earlier run).

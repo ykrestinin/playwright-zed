@@ -223,6 +223,7 @@ workspace folder.
 | Re-run only the failed tests     | `ctrl-.` after a run with failures, **Playwright: Re-run failed (N)**              |
 | Update snapshots                 | `ctrl-.` in a test, describe or file, **Playwright: Update snapshots …**           |
 | See a test's last result         | hover over the test's title line after a run                                       |
+| Jump to a test by its title      | `cmd-t` (`project symbols: toggle`), type part of the title                        |
 | Enable discovery after "Not now" | `ctrl-.` in any file of that folder, **Playwright: Enable test discovery**         |
 | Choose the projects (browsers)   | `ctrl-.` in any file of the config, toggle **Playwright: [ ] <project>**            |
 | Run in every project             | `ctrl-.`, **Playwright: Select all projects**                                      |
@@ -247,6 +248,9 @@ Notes:
 - **Hover** over a test's title line shows its latest result: per project the outcome,
   duration, retries and the first line of the error. A result stays until a later run
   covers that test, or until the file is edited (its lines may have moved).
+- **Project symbols** (`cmd-t`) list every discovered test as `describe › test`, with
+  `Playwright · <file>` next to it, so you can jump to a test by typing part of its title or
+  file name. A test that runs in several projects is listed once.
 - A failing test leaves an error marker at the failing line until you edit the file or run
   again. With two or more projects, each failing project gets its own marker and the
   message starts with the project in brackets, for example `[mobile] adds numbers: ...`.

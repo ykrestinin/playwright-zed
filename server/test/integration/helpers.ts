@@ -197,6 +197,10 @@ export class TestClient {
     });
   }
 
+  workspaceSymbols(query: string) {
+    return this.request<any[]>('workspace/symbol', { query });
+  }
+
   hover(file: string, line0: number, character = 0) {
     return this.request<any>('textDocument/hover', { textDocument: { uri: uriOf(file) }, position: { line: line0, character } });
   }
