@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import type { DiscoveredTest, PlaywrightConfig } from './types';
+import { editorPathsFor } from './paths';
 import { reportFilePath, runPlaywright, type SpawnFn } from './spawn';
 export type { SpawnFn } from './spawn';
 
@@ -100,7 +101,9 @@ export async function runList(config: PlaywrightConfig, spawnFn: SpawnFn = runPl
   config.rootDir = parsed.rootDir;
   config.testDirs = parsed.testDirs;
   config.projects = parsed.projects;
-  config.tests = parsed.tests;
+  // Playwright reports test files with symlinks resolved; keep them in the editor's form.
+  const paths = editorPathsFor(config);
+  config.tests = paths.isIdentity ? parsed.tests : parsed.tests.map((t) => ({ ...t, file: paths.map(t.file) }));
   config.discoveryState = 'idle';
   return null;
 }

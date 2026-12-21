@@ -31,6 +31,7 @@ import {
   resolveStepReporterPath,
   resolveTestLocation,
 } from './commands';
+import { editorPathsFor } from './paths';
 import { runList } from './discovery';
 import { allSelected, isTestSelected, parseProjectsSetting, resolveSelection, selectAll, toggleProject } from './selection';
 import { readBrowserPreference, readSelections, readTracePreference, stateDir, writeBrowserPreference, writeSelection, writeTracePreference } from './store';
@@ -862,9 +863,12 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
       reporter.showWarning(warning);
     }
   };
-  const result = await manager.start(request, {
+  // Playwright reports paths with symlinks resolved; map them back to the editor's form.
+  const paths = editorPathsFor(config);
+  const result = paths.mapResult(await manager.start(request, {
     reporterPath: stepReporter.path,
-    onStepEvent: (event) => {
+    onStepEvent: (rawEvent) => {
+      const event = paths.mapEvent(rawEvent);
       applyEvent(ws.marks, event, request.id);
       reporter.refreshInlayHints();
       if (!followTrace) return;
@@ -874,7 +878,7 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
         showTrace(event.trace);
       }
     },
-  });
+  }));
   reporter.log(`playwright: run ${request.id} command: ${result.command}\nplaywright: run ${request.id} cwd: ${config.configDir}\n${result.rawOutput.trimEnd()}`);
   endRun(ws.marks, request.id);
   reporter.refreshInlayHints();
