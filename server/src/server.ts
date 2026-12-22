@@ -1164,10 +1164,11 @@ async function finishPick(config: PlaywrightConfig, locator: string): Promise<vo
   await pick.client.setMode('none').catch(() => undefined);
   pick.client.close();
   reporter.log(`playwright: picked locator ${locator}`);
-  const choice = await reporter.ask(`Playwright: picked ${locator}`, 'Insert at cursor');
+  // Zed renders messages as Markdown and turns plain quotes into typographic ones; a code span keeps the locator as it is.
+  const choice = await reporter.ask(`Playwright: picked \`${locator}\``, 'Insert at cursor');
   if (choice !== 'Insert at cursor') return;
   const inserted = await reporter.insertText(pick.uri, pick.line, pick.character, locator);
-  if (!inserted) reporter.showWarning(`Playwright: could not insert the locator; it is ${locator}`);
+  if (!inserted) reporter.showWarning(`Playwright: could not insert the locator; it is \`${locator}\``);
 }
 
 async function cancelPickCommand(uri: string): Promise<void> {
