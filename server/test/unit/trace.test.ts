@@ -10,6 +10,7 @@ import {
   ViewerSessions,
   extractTraces,
   latestTraceFor,
+  traceToOpen,
   parseShowTraceSetting,
   resolveTracePreference,
   showOutcomeWarning,
@@ -35,6 +36,25 @@ describe('parseShowTraceSetting', () => {
     expect(parseShowTraceSetting(false)).toEqual({ value: false, invalid: false });
     expect(parseShowTraceSetting('yes')).toEqual({ value: null, invalid: true });
     expect(parseShowTraceSetting(1)).toEqual({ value: null, invalid: true });
+  });
+});
+
+describe('traceToOpen', () => {
+  const record = (line: number, finishedAt: number, project: string | null = null) => ({ file: '/r/a.spec.ts', line, column: 1, title: `t${line}`, project, path: `/r/${line}-${project}-${finishedAt}.zip`, finishedAt });
+  const failure = (testLine: number, project: string | null = null) => ({ testFile: '/r/a.spec.ts', testLine, project });
+
+  it('opens the test that finished last when nothing failed', () => {
+    expect(traceToOpen([record(1, 10), record(2, 30), record(3, 20)], [])?.line).toBe(2);
+    expect(traceToOpen([], [])).toBeNull();
+  });
+
+  it('prefers the first failure, in its project, with its latest attempt', () => {
+    const records = [record(1, 90, 'mobile'), record(2, 10, 'chromium'), record(2, 20, 'mobile'), record(2, 40, 'mobile')];
+    expect(traceToOpen(records, [failure(2, 'mobile'), failure(1, 'mobile')])).toMatchObject({ line: 2, project: 'mobile', finishedAt: 40 });
+  });
+
+  it('skips a failure without a trace', () => {
+    expect(traceToOpen([record(1, 10), record(3, 5)], [failure(2), failure(3)])?.line).toBe(3);
   });
 });
 

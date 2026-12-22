@@ -5,7 +5,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { PlaywrightConfig, TracePreference, TraceRecord } from './types';
+import type { Failure, PlaywrightConfig, TracePreference, TraceRecord } from './types';
 
 // ---------------------------------------------------------------------------
 // Preference
@@ -111,6 +111,19 @@ export function latestTraceFor(records: TraceRecord[], file: string, line: numbe
     if (!best || record.finishedAt >= best.finishedAt) best = record;
   }
   return best;
+}
+
+/**
+ * The trace to open after a run of several tests: the viewer shows one at a time, so the first
+ * failure's (its latest attempt), or without a failed trace the test that finished last.
+ */
+export function traceToOpen(records: TraceRecord[], failures: Pick<Failure, 'testFile' | 'testLine' | 'project'>[]): TraceRecord | null {
+  const latest = (list: TraceRecord[]) => list.reduce<TraceRecord | null>((best, record) => (!best || record.finishedAt >= best.finishedAt ? record : best), null);
+  for (const failure of failures) {
+    const trace = latest(records.filter((r) => r.file === failure.testFile && r.line === failure.testLine && r.project === failure.project));
+    if (trace) return trace;
+  }
+  return latest(records);
 }
 
 // ---------------------------------------------------------------------------

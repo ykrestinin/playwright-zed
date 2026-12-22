@@ -208,6 +208,10 @@ describe('show trace at the cursor (US2)', () => {
     await finished(client);
     expect(runCommandLine(client)).toContain('--trace on');
     expect(client.showMessages(MessageType.Warning).filter((m) => /no trace recorded/.test(m))).toEqual([]);
+    // One trace of the run opens when it ends, and only one.
+    const showing = client.messages('window/logMessage').map((m) => m.params.message as string).filter((m) => /trace viewer .* showing /.test(m));
+    expect(showing).toHaveLength(1);
+    expect(showing[0]).toMatch(/trace\.zip$/);
     const onTest = await client.codeActions(PASSING, L.concatenates);
     expect(onTest.find((a) => a.title === SHOW_TITLE).command).toMatchObject({ command: SHOW_TRACE, arguments: [{ uri: uriOf(PASSING), line: L.concatenates }] });
     expect(titles(await client.codeActions(PASSING, L.describeMath))).not.toContain(SHOW_TITLE);

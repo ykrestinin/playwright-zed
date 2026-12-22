@@ -54,7 +54,7 @@ import { runList } from './discovery';
 import { allSelected, isTestSelected, parseProjectsSetting, resolveSelection, selectAll, toggleProject } from './selection';
 import { readBrowserPreference, readSelections, readTracePreference, stateDir, writeBrowserPreference, writeSelection, writeTracePreference } from './store';
 import { BrowserServers, bothOnKey, parseReuseBrowserSetting, resolveBrowserPreference } from './browser';
-import { ViewerSessions, latestTraceFor, parseShowTraceSetting, resolveTracePreference, showOutcomeWarning } from './trace';
+import { ViewerSessions, latestTraceFor, parseShowTraceSetting, resolveTracePreference, showOutcomeWarning, traceToOpen } from './trace';
 import { DISCOVERY_NOT_NOW, DISCOVERY_RUN, Reporter, failureLabel } from './reporting';
 import { RunManager, emptyCounts, summarize } from './runner';
 import { applyEvent, clearFile, createMarks, endRun, hintsFor, startRun as beginMarks } from './marks';
@@ -758,7 +758,7 @@ function menuAt({ uri, line, character, insertAt }: MenuPosition): { main: CodeA
   // Features 008 and 009: the trace of the test at the cursor; a run with the browser shown records none, so nothing is offered for it.
   if (tracePreference.enabled && ctx && ctx.ws.traces && ctx.ws.traces.records.length > 0) {
     const at = resolveTestLocation(ctx.config.tests.filter((t) => t.file === ctx.file), ctx.file, line + 1);
-    if (at.kind === 'test') more.push(action('Playwright: Show trace', COMMAND_SHOW_TRACE, [{ uri, line }]));
+    if (at.kind === 'test') options.push(action('Playwright: Show trace', COMMAND_SHOW_TRACE, [{ uri, line }]));
   }
   if (owner) {
     // Feature 009: offered while the option is on or a server runs.
@@ -811,6 +811,9 @@ connection.onCodeAction((params) => {
   return main;
 });
 
+/** The commands after which the Options list comes back; the others end it. */
+const SWITCHES = new Set([COMMAND_TOGGLE_WATCH, COMMAND_TOGGLE_TRACE_VIEWER, COMMAND_TOGGLE_SHOW_BROWSER, COMMAND_TOGGLE_PROJECT, COMMAND_SELECT_ALL_PROJECTS]);
+
 /** Submenus on screen, by kind and configuration, with what they are about. */
 const openSubmenus = new Map<string, MenuPosition>();
 
@@ -818,7 +821,7 @@ const openSubmenus = new Map<string, MenuPosition>();
  * Opens a submenu as a message with one button per entry and runs the chosen one. Built from the
  * state at this moment, so its check marks are right even when Zed shows a cached menu. "Options"
  * comes back with the new marks after every switch, until it is closed: several switches need no
- * second trip through the menu. Picking a locator ends it, as the user goes on in the browser.
+ * second trip through the menu. Picking a locator or showing a trace ends it, as the user goes on in another window.
  *
  * Only one of each kind is on screen: a server cannot take a message back, so while one is open
  * another is not added, and asking for another test's says so. Its buttons keep acting on the
@@ -847,7 +850,7 @@ async function openSubmenu(which: 'more' | 'options', position: MenuPosition): P
       if (!choice) return;
       // Looked up again: when the state changed under an open message, its button would do the opposite.
       const chosen = menuAt(position)[which].find((entry) => label(entry) === choice)?.command;
-      if (chosen && (which === 'more' || chosen.command === COMMAND_PICK_LOCATOR || chosen.command === COMMAND_CANCEL_PICK_LOCATOR)) {
+      if (chosen && (which === 'more' || !SWITCHES.has(chosen.command))) {
         last = chosen;
         break;
       }
@@ -1011,7 +1014,8 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
   if (stepReporter.path === null) reporter.log(`playwright: run ${request.id} step reporter unavailable (${stepReporter.reason})`);
 
   // Feature 008: a single-test run with the trace viewer on follows the test in the viewer
-  // (live path on testBegin, final trace on testEnd, research R2); other runs only record traces.
+  // (live path on testBegin, final trace on testEnd, research R2); a run of several tests opens
+  // one trace when it ends.
   const followTrace = request.trace && location.kind === 'test' && !location.also;
   const configName = path.basename(config.configPath);
   let outsideWarned = false;
@@ -1059,12 +1063,10 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
     if (result.results && result.results.length > 0) mergeResults((ws.results ??= new Map()), result.results, new Date().toISOString());
     // The failing tests of the newest finished run, for "Re-run failed".
     ws.failed = { config, targets: result.status === 'error' ? [] : failedTargets(result.failures) };
-    if (followTrace && tracePreference.enabled && result.status !== 'error') {
-      if (result.traces.length === 0) {
-        reporter.showWarning(`Playwright: no trace recorded for ${target} in this run`);
-      } else if (!finalShown) {
-        showTrace(result.traces.reduce((best, record) => (record.finishedAt >= best.finishedAt ? record : best)).path);
-      }
+    if (request.trace && tracePreference.enabled && (result.status === 'passed' || result.status === 'failed')) {
+      const trace = traceToOpen(result.traces, result.failures);
+      if (!trace) reporter.showWarning(`Playwright: no trace recorded for ${target} in this run`);
+      else if (!finalShown) showTrace(trace.path);
     }
   } else {
     reporter.log(`playwright: run ${request.id} superseded, output not written`);

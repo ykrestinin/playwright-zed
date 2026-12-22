@@ -212,8 +212,8 @@ workspace folder.
 
 The menu keeps the everyday actions. **Playwright: More…** and **Playwright: Options…** open a
 notification with a button for each remaining entry: rarer actions (update snapshots,
-the last run's output, traces, closing browsers) and the options (watching the test or the
-file, trace viewer, browser, projects, picking a locator). When only one rarer action applies, it is shown in the menu itself.
+the last run's output, closing browsers) and the options (watching the test or the file, trace
+viewer, browser, projects, a test's trace, picking a locator). When only one rarer action applies, it is shown in the menu itself.
 
 The **⚙ Options** lens next to every **▶ Run test** opens the same options in one click. The
 switches count for every test, whichever lens you open them from; only **Watch "…"** is about
@@ -243,7 +243,7 @@ click. Only one list is shown at a time.
 | Run in every project             | `ctrl-.`, **Options…**, **Select all projects**                                    |
 | Read the full output of a run    | `ctrl-.` after a run, **More…**, **Show last run output**                          |
 | Record and show traces           | `ctrl-.` in any file of the config, **Options…**, **[ ] Show trace viewer**        |
-| Open the trace of one test       | cursor in the test after a run, `ctrl-.`, **More…**, **Show trace**                |
+| Open the trace of one test       | **⚙ Options** at the test after a run, **Show trace**                               |
 | Watch tests in a visible browser | `ctrl-.` in any file of the config, **Options…**, **[ ] Show browser**             |
 | Close the kept browser           | `ctrl-.`, **More…**, **Close all browsers**                                        |
 
@@ -369,12 +369,12 @@ Playwright's own trace viewer window for it:
 - Run a single test (**▶ Run test** or **Run test at cursor**) and the viewer opens with that
   test, following it while it runs and showing the final trace when it ends. Later single-test
   runs reuse the same window. If you close the window, the next trace opens a new one.
-- After **Run file**, **Run describe** or **Re-run last**, put the cursor inside a test and
-  choose **More…**, **Show trace** to see that test's trace from the last run. A test that
-  recorded none (skipped, or not part of the run) gets a message instead.
+- Run several tests (**▶ Run describe**, **Run file**, **Re-run failed**) and the viewer opens
+  when the run ends, with the first failed test, or the one that finished last when all passed.
+- To see another test of that run, click **⚙ Options** at it and choose **Show trace**. A test
+  that recorded none (skipped, or not part of the run) gets a message instead.
 - Choose **[x] Show trace viewer** again to turn it off: the window closes and
-  runs go back to your configuration's own `trace` setting. Every toggle is confirmed by a
-  notification.
+  runs go back to your configuration's own `trace` setting.
 
 While it is on, runs pass `--trace on` to Playwright, so they take a little longer and
 `test-results/` holds a `trace.zip` per test; Playwright manages those files, the extension
