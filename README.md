@@ -209,9 +209,11 @@ workspace folder.
 
 ### Actions
 
-![The extension's entries in the code action menu on a test line: run test at cursor, run file, re-run last, watch test at cursor, pick locator, More and Options](docs/images/actions-menu.jpg)
+![The code action menu on a test line: four Playwright CLI tasks, then the extension's Run test at cursor, Run file, Re-run last, More and Options](docs/images/actions-menu.jpg)
 
-The menu keeps the everyday actions. **Playwright: More…** and **Playwright: Options…** open a
+The **Playwright CLI:** entries at the top come from your own tasks, see
+[Three ways to run a test](#three-ways-to-run-a-test). The extension keeps the everyday
+actions in the menu. **Playwright: More…** and **Playwright: Options…** open a
 notification with a button for each remaining entry: rarer actions (update snapshots,
 the last run's output, closing browsers) and the options (watching the test or the file, trace
 viewer, browser, projects, a test's trace, picking a locator). When only one rarer action applies, it is shown in the menu itself.
@@ -624,6 +626,8 @@ completion menu.
 | `pwpause` | Pause and open Playwright Inspector |
 
 ### Results in the terminal panel (optional)
+
+![The Playwright results tab: four tests with green check marks, their durations and the line 4 passed](docs/images/results-tab.jpg)
 
 A tab in Zed's terminal panel can show the output of every run as it happens, in color, like
 the Test Results panel of VS Code. An extension cannot open a terminal, so add this task to
