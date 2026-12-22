@@ -24,7 +24,9 @@ package contains no Playwright code and does not bundle Playwright.
 
 The code action menu holds the everyday actions; `Playwright: More…` (`playwright.showMore`)
 and `Playwright: Options…` (`playwright.showOptions`, both `[{ uri, line, character }]`) open
-the remaining entries named below as `window/showMessageRequest` buttons.
+the remaining entries named below as `window/showMessageRequest` buttons. Options is also a
+code lens on the first test or describe of a file, and is asked again after every choice
+until the client dismisses it.
 
 Project selection: in a configuration with two or more projects the server offers one code
 action per project (`Playwright: [x] chromium`, `Playwright: [ ] firefox`, ...) backed by the

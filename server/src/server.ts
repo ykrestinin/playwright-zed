@@ -787,16 +787,24 @@ connection.onCodeAction((params) => {
 
 /**
  * Opens a submenu as a message with one button per entry and runs the chosen one. Built from the
- * state at this moment, so its check marks are right even when Zed shows a cached menu. Zed never
- * answers a dismissed message, so the caller must not await this.
+ * state at this moment, so its check marks are right even when Zed shows a cached menu. "Options"
+ * comes back with the new marks after every choice, until it is closed: several switches need no
+ * second trip through the menu. Zed never answers a closed message, so the caller must not await
+ * this.
  */
 async function openSubmenu(which: 'more' | 'options', position: MenuPosition): Promise<void> {
-  const entries = menuAt(position)[which];
-  if (entries.length === 0) return notPlaywright(position.uri);
   const label = (entry: CodeAction) => entry.title.replace(/^Playwright: /, '');
-  const choice = await reporter.ask(which === 'more' ? 'Playwright: more actions' : 'Playwright: options (choose one to switch it)', ...entries.map(label));
-  const chosen = entries.find((entry) => label(entry) === choice)?.command;
-  if (chosen) await runCommand(chosen.command, chosen.arguments);
+  let entries = menuAt(position)[which];
+  if (entries.length === 0) return notPlaywright(position.uri);
+  while (entries.length > 0) {
+    const choice = await reporter.ask(which === 'more' ? 'Playwright: more actions' : 'Playwright: options (close when done)', ...entries.map(label));
+    if (!choice) return;
+    // Looked up again: when the state changed under an open message, its button would do the opposite.
+    const chosen = menuAt(position)[which].find((entry) => label(entry) === choice)?.command;
+    if (chosen) await runCommand(chosen.command, which === 'options' ? [{ ...chosen.arguments?.[0], quiet: true }] : chosen.arguments);
+    if (which === 'more') return;
+    entries = menuAt(position)[which];
+  }
 }
 
 // Every discovered test as a workspace symbol, for the editor's project symbol search.
@@ -834,6 +842,11 @@ connection.onCodeLens((params) => {
   for (const line of describeLines) lenses.push(lens(line, '▶ Run describe'));
   for (const line of testLines) lenses.push(lens(line, '▶ Run test'));
   lenses.sort((a, b) => a.range.start.line - b.range.start.line);
+  // The switches, one click away: once per file, next to its first run lens.
+  if (lenses.length > 0) {
+    const { range } = lenses[0];
+    lenses.push({ range, command: { title: '⚙ Options', command: COMMAND_SHOW_OPTIONS, arguments: [{ uri, line: range.start.line, character: 0 }] } });
+  }
   return lenses;
 });
 
@@ -1308,7 +1321,7 @@ async function showLastRunOutput(uri?: string): Promise<void> {
 }
 
 /** Feature 008: flips "Show trace viewer", remembers it, confirms it (Zed caches the menu) and closes the viewers when off. */
-async function toggleTraceViewerCommand(uri: string): Promise<void> {
+async function toggleTraceViewerCommand(uri: string, quiet = false): Promise<void> {
   const gated = gatedWorkspace(uri);
   if (gated) return refuseNotEnabled(gated);
   if (!configForDocument(uri)) return notPlaywright(uri);
@@ -1335,7 +1348,7 @@ async function toggleTraceViewerCommand(uri: string): Promise<void> {
     reporter.showInfo('Playwright: show trace viewer is on; show browser turned off (browsers closed)');
     return;
   }
-  reporter.showInfo(`Playwright: show trace viewer is ${enabled ? 'on' : 'off'}`);
+  if (!quiet) reporter.showInfo(`Playwright: show trace viewer is ${enabled ? 'on' : 'off'}`);
   if (!enabled) viewers.closeAll();
 }
 
@@ -1343,7 +1356,7 @@ async function toggleTraceViewerCommand(uri: string): Promise<void> {
  * Feature 009: flips "Show browser", remembers it, confirms it (Zed caches the menu); turning it
  * on turns the trace viewer off as upstream does; turning it off stops the idle servers.
  */
-async function toggleShowBrowserCommand(uri: string): Promise<void> {
+async function toggleShowBrowserCommand(uri: string, quiet = false): Promise<void> {
   const gated = gatedWorkspace(uri);
   if (gated) return refuseNotEnabled(gated);
   if (!configForDocument(uri)) return notPlaywright(uri);
@@ -1368,7 +1381,7 @@ async function toggleShowBrowserCommand(uri: string): Promise<void> {
     reporter.showInfo('Playwright: show browser is on; show trace viewer turned off (no traces while the browser is shown)');
     return;
   }
-  reporter.showInfo(`Playwright: show browser is ${enabled ? 'on' : 'off'}`);
+  if (!quiet) reporter.showInfo(`Playwright: show browser is ${enabled ? 'on' : 'off'}`);
   if (!enabled) stopIdleBrowsers();
 }
 
@@ -1449,15 +1462,16 @@ async function rerunLast(uri?: string): Promise<void> {
  * (`crates/editor/src/code_actions.rs`), so reopening the menu at the same spot still shows
  * the check marks from before the toggle.
  */
-async function applySelectionChange(config: PlaywrightConfig, selection: ProjectSelection): Promise<void> {
+/** `quiet` (here and in the toggles): no confirmation, the reopened Options list shows the new state. */
+async function applySelectionChange(config: PlaywrightConfig, selection: ProjectSelection, quiet: boolean): Promise<void> {
   config.selection = selection;
   logSelection(config);
   persistSelection(config);
-  reporter.showInfo(`Playwright: projects for ${path.basename(config.configPath)}: ${selection.projects.join(', ')}`);
+  if (!quiet) reporter.showInfo(`Playwright: projects for ${path.basename(config.configPath)}: ${selection.projects.join(', ')}`);
   await reporter.refreshCodeLenses();
 }
 
-async function toggleProjectCommand(uri: string, project: string): Promise<void> {
+async function toggleProjectCommand(uri: string, project: string, quiet = false): Promise<void> {
   const gated = gatedWorkspace(uri);
   if (gated) return refuseNotEnabled(gated);
   const owner = configForDocument(uri);
@@ -1471,19 +1485,19 @@ async function toggleProjectCommand(uri: string, project: string): Promise<void>
     );
     return;
   }
-  await applySelectionChange(owner.config, result.selection);
+  await applySelectionChange(owner.config, result.selection, quiet);
 }
 
-async function selectAllProjectsCommand(uri: string): Promise<void> {
+async function selectAllProjectsCommand(uri: string, quiet = false): Promise<void> {
   const gated = gatedWorkspace(uri);
   if (gated) return refuseNotEnabled(gated);
   const owner = configForDocument(uri);
   if (!owner) return notPlaywright(uri);
-  await applySelectionChange(owner.config, selectAll(owner.config.projects));
+  await applySelectionChange(owner.config, selectAll(owner.config.projects), quiet);
 }
 
 async function runCommand(command: string, args: unknown[] | undefined): Promise<void> {
-  const arg = (args?.[0] ?? {}) as { uri?: string; line?: number; character?: number; project?: string; scope?: string; locator?: string };
+  const arg = (args?.[0] ?? {}) as { uri?: string; line?: number; character?: number; project?: string; scope?: string; locator?: string; quiet?: boolean };
   try {
     switch (command) {
       case COMMAND_RUN_AT_CURSOR:
@@ -1540,7 +1554,7 @@ async function runCommand(command: string, args: unknown[] | undefined): Promise
         await showLastRunOutput(arg.uri);
         break;
       case COMMAND_TOGGLE_TRACE_VIEWER:
-        if (typeof arg.uri === 'string') await toggleTraceViewerCommand(arg.uri);
+        if (typeof arg.uri === 'string') await toggleTraceViewerCommand(arg.uri, arg.quiet);
         else reporter.showError('Playwright: toggle trace viewer needs a document');
         break;
       case COMMAND_SHOW_TRACE:
@@ -1548,7 +1562,7 @@ async function runCommand(command: string, args: unknown[] | undefined): Promise
         else reporter.showError('Playwright: show trace needs a document and a line');
         break;
       case COMMAND_TOGGLE_SHOW_BROWSER:
-        if (typeof arg.uri === 'string') await toggleShowBrowserCommand(arg.uri);
+        if (typeof arg.uri === 'string') await toggleShowBrowserCommand(arg.uri, arg.quiet);
         else reporter.showError('Playwright: toggle show browser needs a document');
         break;
       case COMMAND_CLOSE_ALL_BROWSERS:
@@ -1556,11 +1570,11 @@ async function runCommand(command: string, args: unknown[] | undefined): Promise
         else reporter.showError('Playwright: close all browsers needs a document');
         break;
       case COMMAND_TOGGLE_PROJECT:
-        if (typeof arg.uri === 'string' && typeof arg.project === 'string') await toggleProjectCommand(arg.uri, arg.project);
+        if (typeof arg.uri === 'string' && typeof arg.project === 'string') await toggleProjectCommand(arg.uri, arg.project, arg.quiet);
         else reporter.showError('Playwright: toggle project needs a document and a project name');
         break;
       case COMMAND_SELECT_ALL_PROJECTS:
-        if (typeof arg.uri === 'string') await selectAllProjectsCommand(arg.uri);
+        if (typeof arg.uri === 'string') await selectAllProjectsCommand(arg.uri, arg.quiet);
         else reporter.showError('Playwright: select all projects needs a document');
         break;
       case COMMAND_ENABLE_DISCOVERY: {

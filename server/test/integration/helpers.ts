@@ -55,6 +55,8 @@ export const SUBMENU_TITLES = ['Playwright: More…', 'Playwright: Options…'];
 export class TestClient {
   readonly notifications: Message[] = [];
   readonly requests: Message[] = [];
+  /** Answers for the next message requests, in order; then `StartOptions.answer` applies. */
+  readonly answers: string[] = [];
   private settings: unknown = {};
   private constructor(
     private readonly child: ChildProcess,
@@ -84,6 +86,7 @@ export class TestClient {
     conn.onRequest((method, params) => {
       client.requests.push({ method, params });
       if (method === 'window/showMessageRequest') {
+        if (client.answers.length > 0) return { title: client.answers.shift()! };
         if (answer === null) return new Promise(() => {}); // dismissed: Zed never answers
         const actions = ((params as { actions?: { title: string }[] }).actions ?? []);
         return actions.find((a) => a.title === answer) ?? null;
@@ -216,7 +219,12 @@ export class TestClient {
     return this.request<any>('textDocument/hover', { textDocument: { uri: uriOf(file) }, position: { line: line0, character } });
   }
 
-  codeLenses(file: string) {
+  /** The run lenses of a file, without the "Options" lens. */
+  async codeLenses(file: string) {
+    return (await this.allCodeLenses(file)).filter((l) => l.command.command !== 'playwright.showOptions');
+  }
+
+  allCodeLenses(file: string) {
     return this.request<any[]>('textDocument/codeLens', { textDocument: { uri: uriOf(file) } });
   }
 

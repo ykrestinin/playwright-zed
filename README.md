@@ -215,6 +215,10 @@ notification with a button for each remaining entry: rarer actions (update snaps
 the file, the last run's output, traces, closing browsers) and the switches (trace viewer,
 browser, projects). When only one rarer action applies, it is shown in the menu itself.
 
+The **⚙ Options** lens next to the first **▶ Run** lens of a file opens the same options in
+one click. The list stays open and shows the new marks after every switch; close it with its
+**×** when you are done.
+
 ![The Options notification: show trace viewer, show browser, the chromium and mobile projects, and select all projects](docs/images/options-menu.jpg)
 
 | Action                           | How                                                                                |
@@ -284,7 +288,7 @@ Notes:
   message starts with the project in brackets, for example `[mobile] adds numbers: ...`.
 - With several configuration files, the one nearest to the test file is used.
 - Playwright below v1.38 produces a single warning and disables running.
-- Every switch is confirmed by a notification. The marks in **More…** and **Options…** are
+- A switch that also turns another option off says so in a notification. The marks in **More…** and **Options…** are
   always current. Zed keeps the `ctrl-.` menu itself cached per cursor position, so the
   `[x]` of **Watch test at cursor** can be old at the very same spot; move the cursor to
   another line and the menu is refetched.
@@ -331,8 +335,7 @@ A team default for a folder is the `projects` key of the settings block in
 configuration does not define produce one warning listing the available projects. This
 setting is specific to the Zed extension; the upstream VS Code extension has no equivalent.
 
-Every toggle is confirmed by a notification naming the projects now selected (see
-[Actions](#actions)).
+The marks in the open list show the projects now selected.
 
 ### Step labels and run output
 
@@ -396,7 +399,7 @@ open a visible browser window and keeps that browser alive between runs:
   the next run opens a fresh one. It is refused while a run is in progress.
 - Choose **[x] Show browser** again to turn it off: the browser closes (after
   the current run, if one is in progress) and runs go back to headless with your
-  configuration's own worker count. Every toggle is confirmed by a notification.
+  configuration's own worker count.
 - A shown run never records a trace (`--trace off`), as upstream does, and the two options
   exclude each other: turning **Show browser** on turns **Show trace viewer** off and
   closes its window; turning **Show trace viewer** on turns **Show browser** off and closes
