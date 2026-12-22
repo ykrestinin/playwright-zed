@@ -61,7 +61,7 @@ import { RunManager, emptyCounts, summarize } from './runner';
 import { applyEvent, clearFile, createMarks, endRun, hintsFor, startRun as beginMarks } from './marks';
 import { formatRunLog, runLogFor, writeRunLog } from './output';
 import { editorHasTrustGate } from './trust';
-import type { BrowserPreference, DiscoveredTest, PlaywrightConfig, ProjectSelection, RunRequest, RunResult, RunTrigger, TestLocation, TracePreference, Workspace, TraceRecord } from './types';
+import type { BrowserPreference, DiscoveredTest, PlaywrightConfig, ProjectSelection, RunRequest, RunResult, RunTrigger, TestLocation, TracePreference, Workspace } from './types';
 import { formatVersion } from './version';
 import { buildConfig, configForFile, findConfigs, isConfigFile, isUnderTestDirs } from './workspace';
 
@@ -717,25 +717,12 @@ interface MenuPosition {
 }
 
 /**
- * The trace of the last run for the test or describe on this 1-based title line. A describe has
- * no trace of its own: it stands for the one its run opens, the first failure's or the last
- * finished test's.
- */
-function traceAt(ctx: TestFileContext, line: number): TraceRecord | null {
-  const { records, failures } = ctx.ws.traces ?? { records: [], failures: [] };
-  const own = latestTraceFor(records, ctx.file, line);
-  if (own) return own;
-  const inside = new Set(ctx.config.tests.filter((t) => t.file === ctx.file && t.describeLines.includes(line)).map((t) => t.line));
-  return traceToOpen(records.filter((r) => r.file === ctx.file && inside.has(r.line)), failures);
-}
-
-/**
- * Whether "Show trace" has something to show for the test or describe on this 1-based line: a
- * trace that is not on screen already. A run opens its trace by itself.
+ * Whether "Show trace" has something to show for the test on this 1-based line: a trace of the
+ * last run that is not on screen already. A single-test run opens its trace by itself.
  */
 function offersTrace(ctx: TestFileContext, line: number): boolean {
   if (!tracePreference.enabled) return false;
-  const record = traceAt(ctx, line);
+  const record = latestTraceFor(ctx.ws.traces?.records ?? [], ctx.file, line);
   return record !== null && !viewers.isShowing(ctx.config.configPath, record.path);
 }
 
@@ -787,7 +774,7 @@ function menuAt({ uri, line, character }: MenuPosition): { main: CodeAction[]; m
   // Features 008 and 009: the trace of the test at the cursor; a run with the browser shown records none, so nothing is offered for it.
   if (ctx) {
     const at = resolveTestLocation(ctx.config.tests.filter((t) => t.file === ctx.file), ctx.file, line + 1);
-    if (at.line !== null && offersTrace(ctx, at.line)) options.push(action('Playwright: Show trace', COMMAND_SHOW_TRACE, [{ uri, line }]));
+    if (at.kind === 'test' && at.line !== null && offersTrace(ctx, at.line)) options.push(action('Playwright: Show trace', COMMAND_SHOW_TRACE, [{ uri, line }]));
   }
   if (owner) {
     // Feature 009: offered while the option is on or a server runs.
@@ -1141,7 +1128,7 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
     if (!clientShowsDocuments) reporter.log(`playwright: run ${request.id} output not offered (client has no showDocument support)`);
     // Feature 008: the run's traces, for "Show trace" at the cursor; a followed run that
     // produced none says so, and one without a step reporter shows its final trace here.
-    ws.traces = { runId: request.id, records: result.traces, failures: result.failures };
+    ws.traces = { runId: request.id, records: result.traces };
     // Per-test results for the hover over a test's title line.
     if (result.results && result.results.length > 0) mergeResults((ws.results ??= new Map()), result.results, new Date().toISOString());
     // The failing tests of the newest finished run, for "Re-run failed".
@@ -1566,12 +1553,12 @@ async function showTraceCommand(uri: string, line0: number): Promise<void> {
   if (!ctx) return notPlaywright(uri);
   const inFile = ctx.config.tests.filter((t) => t.file === ctx.file);
   const location = resolveTestLocation(inFile, ctx.file, line0 + 1);
-  if (location.line === null) {
-    reporter.showWarning('Playwright: put the cursor inside a test or on a describe to show its trace');
+  if (location.kind !== 'test' || location.line === null) {
+    reporter.showWarning('Playwright: put the cursor inside a test to show its trace');
     return;
   }
   const line = location.line;
-  const record = traceAt(ctx, line);
+  const record = latestTraceFor(ctx.ws.traces?.records ?? [], ctx.file, line);
   if (!record) {
     const titles = inFile.filter((t) => t.line === line).map((t) => t.title);
     reporter.showWarning(`Playwright: no trace for ${titles.join(', ') || `${path.basename(ctx.file)}:${line}`} in the last run`);

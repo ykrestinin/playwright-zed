@@ -221,8 +221,10 @@ describe('show trace at the cursor (US2)', () => {
     const lensLines = (await client.allCodeLenses(PASSING)).filter((l) => l.command.title === 'Show trace').map((l) => l.range.start.line);
     expect(lensLines).toEqual(expect.arrayContaining([L.adds, L.concatenates]));
     expect(lensLines).not.toContain(L.skipped);
+    expect(lensLines).not.toContain(L.describeMath);
     const onTest = await client.codeActions(PASSING, L.concatenates);
     expect(onTest.find((a) => a.title === SHOW_TITLE).command).toMatchObject({ command: SHOW_TRACE, arguments: [{ uri: uriOf(PASSING), line: L.concatenates }] });
+    expect(titles(await client.codeActions(PASSING, L.describeMath))).not.toContain(SHOW_TITLE);
     const records = ((await client.status())[0].traces as TracesStatus).records;
     expect(records.length).toBeGreaterThanOrEqual(11);
     expect(records.find((r) => r.title === 'skipped on purpose')).toBeUndefined();
@@ -230,23 +232,8 @@ describe('show trace at the cursor (US2)', () => {
     await client.execute(SHOW_TRACE, [{ uri: uriOf(PASSING), line: L.skipped }]);
     expect(client.showMessages(MessageType.Warning)).toEqual(['Playwright: no trace for skipped on purpose in the last run']);
     client.clear();
-    await client.execute(SHOW_TRACE, [{ uri: uriOf(PASSING), line: 0 }]);
-    expect(client.showMessages(MessageType.Warning)).toEqual(['Playwright: put the cursor inside a test or on a describe to show its trace']);
-
-    // A describe stands for the last finished of its own tests; once that is on screen it has nothing to offer.
-    client.clear();
-    const mathLine = async () => (await client.allCodeLenses(PASSING)).filter((l) => l.range.start.line === L.describeMath).map((l) => l.command.title);
-    await client.execute(SHOW_TRACE, [{ uri: uriOf(PASSING), line: L.adds }]);
-    expect(await mathLine()).toContain('Show trace');
-    const math = records.filter((r) => r.line > L.describeMath && r.line < L.concatenates - 4).map((r) => r.path);
     await client.execute(SHOW_TRACE, [{ uri: uriOf(PASSING), line: L.describeMath }]);
-    const shown = await client.waitForStatus<string>((s) => {
-      const current = (s[0].traceViewers as ViewerSessionStatus[])[0]?.currentPath;
-      return current && math.includes(current) ? current : null;
-    }, 15_000);
-    expect(math).toContain(shown);
-    expect(await mathLine()).not.toContain('Show trace');
-    expect(client.showMessages(MessageType.Warning)).toEqual([]);
+    expect(client.showMessages(MessageType.Warning)).toEqual(['Playwright: put the cursor inside a test to show its trace']);
   });
 
   it.skipIf(!hasDisplay())('(j) shows the chosen test and switches in the same window', async () => {
