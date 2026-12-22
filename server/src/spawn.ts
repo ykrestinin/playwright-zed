@@ -17,6 +17,8 @@ export interface SpawnOptions {
   stepFile?: string;
   /** Feature 006: receives each parsed step event in order. */
   onStepEvent?: (event: StepEvent) => void;
+  /** Receives stdout and stderr as they arrive (the results tab). */
+  onOutput?: (chunk: Buffer) => void;
 }
 
 export interface SpawnOutcome {
@@ -159,8 +161,14 @@ export function runPlaywright(options: SpawnOptions): SpawnHandle {
 
   const stdout: Buffer[] = [];
   const stderr: Buffer[] = [];
-  child.stdout?.on('data', (chunk: Buffer) => stdout.push(chunk));
-  child.stderr?.on('data', (chunk: Buffer) => stderr.push(chunk));
+  child.stdout?.on('data', (chunk: Buffer) => {
+    stdout.push(chunk);
+    options.onOutput?.(chunk);
+  });
+  child.stderr?.on('data', (chunk: Buffer) => {
+    stderr.push(chunk);
+    options.onOutput?.(chunk);
+  });
 
   const signalGroup = (signal: NodeJS.Signals) => {
     if (child.pid === undefined) return;

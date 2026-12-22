@@ -59,6 +59,7 @@ import { ViewerSessions, latestTraceFor, parseShowTraceSetting, resolveTracePref
 import { DISCOVERY_NOT_NOW, DISCOVERY_RUN, Reporter, failureLabel } from './reporting';
 import { RunManager, emptyCounts, summarize } from './runner';
 import { applyEvent, clearFile, createMarks, endRun, hintsFor, startRun as beginMarks } from './marks';
+import { LiveRun, liveFiles, viewerOpen, writeLauncher } from './live';
 import { formatRunLog, runLogFor, writeRunLog } from './output';
 import { editorHasTrustGate } from './trust';
 import type { BrowserPreference, DiscoveredTest, PlaywrightConfig, ProjectSelection, RunRequest, RunResult, RunTrigger, TestLocation, TracePreference, Workspace } from './types';
@@ -434,6 +435,11 @@ connection.onInitialized(() => {
   if (!clientRequestsInlayHints) reporter.log('playwright: client does not request inlay hints; step marks will not be shown');
   loadTracePreference();
   loadBrowserPreference();
+  try {
+    reporter.log(`playwright: results tab script ${writeLauncher(stateDir())}`);
+  } catch (error) {
+    reporter.log(`playwright: could not write the results tab script: ${(error as Error).message}`);
+  }
   void (async () => {
     await loadSettings();
     for (const { folder, fromWorkspaceFolders } of pendingFolders.splice(0)) await addWorkspace(folder, fromWorkspaceFolders);
@@ -1046,14 +1052,22 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
   reporter.refreshInlayHints();
   ws.outputFile = runLogFor(ws.rootPath);
   writeLog(ws, request, null, null);
+  // The results tab, when one is open, shows this run live and takes the place of its notification.
+  const resultsFiles = liveFiles(stateDir(), ws.rootPath);
+  const inTab = viewerOpen(resultsFiles);
+  const projectsNote = multiProject ? ` [${request.projects.join(', ')}]` : '';
+  const live = new LiveRun(resultsFiles.live, `${target}${projectsNote}`, inTab, new Date(request.startedAt), (problem) =>
+    reporter.log(`playwright: run ${request.id} could not write ${resultsFiles.live}: ${problem}`),
+  );
 
   if (dirty) reporter.showWarning(`${displayFile} has unsaved changes; running the saved version`);
 
   // Feature 009: the configuration's kept browser must be listening before the run connects to it.
   if (request.showBrowser) {
     const ensured = await browsers.ensure(config, ws.rootPath);
-    if (ws.lastRun?.id !== request.id) return;
+    if (ws.lastRun?.id !== request.id) return live.end('Cancelled by a newer run.');
     if (!ensured.ok) {
+      live.end(`Could not start the browser server: ${ensured.detail}`);
       reporter.log(`playwright: run ${request.id} browser server failed: ${ensured.detail}`);
       const failed: RunResult = { request, status: 'error', counts: emptyCounts(), failures: [], rawOutput: '', command: ensured.command, durationMs: null, traces: [], errorMessage: ensured.detail };
       writeLog(ws, request, failed, new Date().toISOString());
@@ -1107,6 +1121,8 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
   const paths = editorPathsFor(config);
   const result = paths.mapResult(await manager.start(request, {
     reporterPath: stepReporter.path,
+    onOutput: (chunk) => live.write(chunk),
+    color: inTab,
     onStepEvent: (rawEvent) => {
       const event = paths.mapEvent(rawEvent);
       applyEvent(ws.marks, event, request.id);
@@ -1144,10 +1160,12 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
   // Feature 009: turned off while this shown run was in progress (FR-007).
   if (request.showBrowser && !browserPreference.enabled && !managerFor(ws).running) browsers.closeFor(ws.rootPath);
 
+  live.end(result.status === 'cancelled' ? 'Cancelled by a newer run.' : result.status === 'error' ? `Playwright could not run ${target}: ${(result.errorMessage ?? 'unknown error').split('\n')[0]}` : undefined);
+  const shownInTab = inTab && viewerOpen(resultsFiles);
   switch (result.status) {
     case 'cancelled':
       reporter.progressEnd(request.id, progress, 'cancelled');
-      reporter.showWarning(`Playwright run of ${target} was cancelled by a newer run`);
+      if (!shownInTab) reporter.showWarning(`Playwright run of ${target} was cancelled by a newer run`);
       return;
     case 'error':
       reporter.progressEnd(request.id, progress, 'error');
@@ -1155,12 +1173,12 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
       return;
     case 'passed':
       reporter.progressEnd(request.id, progress, summarize(result.counts, result.durationMs));
-      reporter.showInfo(`Playwright: ${summarize(result.counts, result.durationMs)}`);
+      if (!shownInTab) reporter.showInfo(`Playwright: ${summarize(result.counts, result.durationMs)}`);
       return;
     case 'failed': {
       reporter.progressEnd(request.id, progress, summarize(result.counts, result.durationMs));
       const first = result.failures[0];
-      reporter.showError(`Playwright: ${summarize(result.counts, result.durationMs)}${first ? `\n${failureLabel(first)}: ${first.fullMessage}` : ''}`);
+      if (!shownInTab) reporter.showError(`Playwright: ${summarize(result.counts, result.durationMs)}${first ? `\n${failureLabel(first)}: ${first.fullMessage}` : ''}`);
       const files = reporter.publishFailures(result.failures);
       if (files.length > 0) publishedFiles.set(ws.rootPath, new Set(files));
       return;

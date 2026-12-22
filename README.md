@@ -169,7 +169,8 @@ outside the repository:
 
 Set `PLAYWRIGHT_ZED_STATE_DIR` in the environment Zed starts from to move it. The folder
 holds `project-selection.json`, `trace-viewer.json`, `show-browser.json` and a `runs/`
-folder with the latest run output per workspace. The folder keeps Playwright Runner's
+folder with the latest run output per workspace, and `results.js` for the
+[results tab](#results-in-the-terminal-panel-optional). The folder keeps Playwright Runner's
 name, so choices made with Playwright Runner carry over.
 
 ## Usage
@@ -622,10 +623,37 @@ completion menu.
 | `pwpoll` | Retry a value until it matches (`expect.poll`) |
 | `pwpause` | Pause and open Playwright Inspector |
 
+### Results in the terminal panel (optional)
+
+A tab in Zed's terminal panel can show the output of every run as it happens, in color, like
+the Test Results panel of VS Code. An extension cannot open a terminal, so add this task to
+`~/.config/zed/tasks.json` (macOS):
+
+```json
+[
+  {
+    "label": "Playwright results",
+    "command": "node \"$HOME/Library/Application Support/playwright-zed-language-server/results.js\" \"$ZED_WORKTREE_ROOT\"",
+    "cwd": "$ZED_WORKTREE_ROOT"
+  }
+]
+```
+
+On Linux the script is `$HOME/.local/state/playwright-zed-language-server/results.js`; the
+server writes it when it starts, into the state directory listed in [Settings](#settings).
+
+- Run `task: spawn` → **Playwright results** once and leave the tab open. Runs from the
+  lenses, the menu and watch appear in it.
+- While the tab is open, a finished run shows no notification, also when the terminal panel
+  is hidden. Error markers, step labels and hover stay. Close the tab (or press `ctrl-c` in
+  it) to get the notifications back.
+- Runs use Playwright's list reporter, not the reporters of your configuration, so the output
+  of custom reporters is not in the tab.
+
 ### Terminal output (optional)
 
-Extensions cannot write to Zed's terminal panel. **Show last run output** gives
-you the same text in an editor tab. For a real terminal, use the `Playwright CLI:` tasks
+**Show last run output** gives you the text of the last run in an editor tab. To run a test
+in a terminal without the extension, use the `Playwright CLI:` tasks
 from [Debugging with breakpoints](#debugging-with-breakpoints) and pick the task itself
 instead of its **debug:** variant: it runs `npx playwright test <file>:<line>` in Zed's
 terminal. Zed recognises `test(` and `test.describe(` calls in TypeScript and JavaScript
@@ -636,9 +664,9 @@ offer it.
 
 - The executing step is marked with a trailing label, not a highlighted line: Zed has no
   decoration API for extensions, inlay hints are the closest native surface.
-- The run output opens as an editor tab, not in a Test Results panel, because Zed has no
-  panel an extension could fill. The tasks recipe under
-  [Terminal output](#terminal-output-optional) is the way to a real terminal.
+- Zed has no Test Results panel an extension could fill. The closest is a terminal tab that
+  you open once with a task, see
+  [Results in the terminal panel](#results-in-the-terminal-panel-optional).
 - Both surfaces are opt-in through Zed settings (`code_lens`, `inlay_hints`).
 - "Show trace viewer" is an entry under **Options…** in the `ctrl-.` menu rather than a checkbox in a settings
   view, and the trace of a particular test is chosen with the cursor rather than in a Test

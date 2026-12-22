@@ -141,6 +141,9 @@ interface Active {
 export interface StepOptions {
   reporterPath: string | null;
   onStepEvent?: (event: StepEvent) => void;
+  onOutput?: (chunk: Buffer) => void;
+  /** Colored output, as in a terminal; only while a results tab shows it. */
+  color?: boolean;
 }
 
 /** One running Playwright process per workspace; a new request cancels the running one. */
@@ -181,8 +184,9 @@ export class RunManager {
       cli: config.playwrightCli,
       args: buildRunArgs(request.location, config, request.projects, options.reporterPath, request.trace, request.showBrowser, request.updateSnapshots === true),
       cwd: config.configDir,
-      env: { FORCE_COLOR: '0', ...browserEnv },
+      env: { FORCE_COLOR: options.color ? '1' : '0', ...browserEnv },
       reportFile,
+      ...(options.onOutput ? { onOutput: options.onOutput } : {}),
       ...(withSteps ? { stepFile: stepFilePath(reportFile, request.id), onStepEvent: options.onStepEvent } : {}),
     });
     const entry: Active = { request, handle };
@@ -190,7 +194,7 @@ export class RunManager {
     const outcome = await handle.promise;
     if (this.active === entry) this.active = null;
 
-    const rawOutput = `${outcome.stdout}${outcome.stderr ? `\n${outcome.stderr}` : ''}`;
+    const rawOutput = stripAnsi(`${outcome.stdout}${outcome.stderr ? `\n${outcome.stderr}` : ''}`);
     const base = { request, rawOutput, command: outcome.command, failures: [] as Failure[], counts: emptyCounts(), durationMs: null as number | null, traces: [] as TraceRecord[] };
 
     if (outcome.cancelled) return { ...base, status: 'cancelled' };
