@@ -208,12 +208,14 @@ workspace folder.
 
 ### Actions
 
-![The code action menu on a test line: run, update snapshots, watch, re-run failed, show trace viewer, show browser, pick locator and the project toggles](docs/images/actions-menu.jpg)
+![The extension's entries in the code action menu on a test line: run test at cursor, run file, re-run last, watch test at cursor, pick locator, More and Options](docs/images/actions-menu.jpg)
 
 The menu keeps the everyday actions. **Playwright: More…** and **Playwright: Options…** open a
 notification with a button for each remaining entry: rarer actions (update snapshots, watch
 the file, the last run's output, traces, closing browsers) and the switches (trace viewer,
 browser, projects). When only one rarer action applies, it is shown in the menu itself.
+
+![The Options notification: show trace viewer, show browser, the chromium and mobile projects, and select all projects](docs/images/options-menu.jpg)
 
 | Action                           | How                                                                                |
 | -------------------------------- | ---------------------------------------------------------------------------------- |
