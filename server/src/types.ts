@@ -280,7 +280,8 @@ export interface Workspace {
   /** Feature 006: path of the last written run log, null before the first run. */
   outputFile: string | null;
   /** Feature 008: trace records of the latest finished run, null before the first run ends. */
-  traces: { runId: string; records: TraceRecord[] } | null;
+  /** `failures` decide which trace stands for a describe. */
+  traces: { runId: string; records: TraceRecord[]; failures: Failure[] } | null;
   /** Watched files and tests (watch.ts); saving re-runs them. */
   watches?: import('./watch').WatchItem[];
   /** Latest result per test (key `file:line`), merged across runs; a file's entries go when it is edited. */

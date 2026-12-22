@@ -376,6 +376,8 @@ Playwright's own trace viewer window for it:
 - To see another test of that run, click **Show trace** at it. The test whose trace is open
   has no such entry (it returns when you close the window), nor has a test that recorded no
   trace (skipped, or not part of the run).
+  **Show trace** at a describe opens the one its run opened: the first failed test, or the last
+  finished.
 - Choose **[x] Show trace viewer** again to turn it off: the window closes and
   runs go back to your configuration's own `trace` setting.
 
