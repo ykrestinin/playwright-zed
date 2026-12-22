@@ -50,6 +50,8 @@ export interface StartOptions {
   env?: Record<string, string>;
 }
 
+export const SUBMENU_TITLES = ['Playwright: More…', 'Playwright: Options…'];
+
 export class TestClient {
   readonly notifications: Message[] = [];
   readonly requests: Message[] = [];
@@ -189,10 +191,19 @@ export class TestClient {
     await this.request('workspace/executeCommand', { command, arguments: args });
   }
 
-  codeActions(file: string, line0: number) {
+  /** Every action at a position: the menu's own entries, then those behind "More…" and "Options…". */
+  async codeActions(file: string, line0: number, character = 0) {
+    const menu = await this.menu(file, line0, character);
+    const submenus = await this.request<any[]>('playwright/submenus', { uri: uriOf(file), line: line0, character });
+    const seen = new Set<string>();
+    return [...menu, ...submenus].filter((a) => !SUBMENU_TITLES.includes(a.title) && !seen.has(a.title) && seen.add(a.title));
+  }
+
+  /** The code action menu exactly as the editor gets it. */
+  menu(file: string, line0: number, character = 0) {
     return this.request<any[]>('textDocument/codeAction', {
       textDocument: { uri: uriOf(file) },
-      range: { start: { line: line0, character: 0 }, end: { line: line0, character: 0 } },
+      range: { start: { line: line0, character }, end: { line: line0, character } },
       context: { diagnostics: [] },
     });
   }

@@ -22,6 +22,10 @@ This is an independent community project, not affiliated with, endorsed by, or m
 Microsoft or the Playwright team. "Playwright" is a trademark of Microsoft Corporation. The
 package contains no Playwright code and does not bundle Playwright.
 
+The code action menu holds the everyday actions; `Playwright: More…` (`playwright.showMore`)
+and `Playwright: Options…` (`playwright.showOptions`, both `[{ uri, line, character }]`) open
+the remaining entries named below as `window/showMessageRequest` buttons.
+
 Project selection: in a configuration with two or more projects the server offers one code
 action per project (`Playwright: [x] chromium`, `Playwright: [ ] firefox`, ...) backed by the
 command `playwright.toggleProject` (`[{ uri, project }]`), plus `Playwright: Select all

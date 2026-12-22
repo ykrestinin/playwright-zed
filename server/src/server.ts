@@ -35,6 +35,8 @@ import {
   COMMAND_CANCEL_PICK_LOCATOR,
   COMMAND_HIGHLIGHT_LOCATOR,
   COMMAND_HIDE_HIGHLIGHT,
+  COMMAND_SHOW_MORE,
+  COMMAND_SHOW_OPTIONS,
   countSelectedTests,
   describeTarget,
   failedTargets,
@@ -694,69 +696,108 @@ function action(title: string, command: string, args: unknown[]): CodeAction {
   return { title, kind: CODE_ACTION_KIND as CodeActionKind, command: { title, command, arguments: args } };
 }
 
+/** Where the code action menu was opened; the submenus are rebuilt from it. */
+interface MenuPosition {
+  uri: string;
+  line: number;
+  character: number;
+}
+
+/**
+ * Every action that applies at a position, in three groups. `main` is the code action menu
+ * itself: what is used all day, plus entries that end something in progress. Zed's menu is a flat
+ * list of about twelve visible rows that it shares with the editor's tasks, and it has no
+ * submenus, so the rarer actions (`more`) and the toggles (`options`) sit behind one entry each
+ * and open as a message with buttons.
+ */
+function menuAt({ uri, line, character }: MenuPosition): { main: CodeAction[]; more: CodeAction[]; options: CodeAction[] } {
+  const main: CodeAction[] = [];
+  const more: CodeAction[] = [];
+  const options: CodeAction[] = [];
+  const { ws, ctx } = testFileContext(uri);
+  const owner = configForDocument(uri);
+  if (ctx) {
+    const location = resolveTestLocation(selectedTests(ctx.config, ctx.file), ctx.file, line + 1);
+    if (location.kind === 'test') main.push(action('Playwright: Run test at cursor', COMMAND_RUN_AT_CURSOR, [{ uri, line }]));
+    else if (location.kind === 'describe') main.push(action('Playwright: Run describe at cursor', COMMAND_RUN_AT_CURSOR, [{ uri, line }]));
+    main.push(action('Playwright: Run file', COMMAND_RUN_FILE, [{ uri }]));
+    const scope = location.kind === 'file' ? 'in file' : `of ${location.kind} at cursor`;
+    more.push(action(`Playwright: Update snapshots ${scope}`, COMMAND_UPDATE_SNAPSHOTS, [{ uri, line }]));
+  }
+  if (ws?.lastRun) main.push(action('Playwright: Re-run last', COMMAND_RERUN_LAST, [{ uri }]));
+  const failedCount = ws?.failed?.targets.length ?? 0;
+  if (failedCount > 0) main.push(action(`Playwright: Re-run failed (${failedCount})`, COMMAND_RERUN_FAILED, [{ uri }]));
+  if (ctx) {
+    const watches = ctx.ws.watches ?? [];
+    const mark = (item: WatchItem | null) => (item && watches.some((w) => sameItem(w, item)) ? 'x' : ' ');
+    const testItem = watchItemAt(ctx.config, ctx.file, line, 'test');
+    if (testItem) main.push(action(`Playwright: [${mark(testItem)}] Watch test at cursor`, COMMAND_TOGGLE_WATCH, [{ uri, line, scope: 'test' }]));
+    more.push(action(`Playwright: [${mark(watchItemAt(ctx.config, ctx.file, line, 'file'))}] Watch file`, COMMAND_TOGGLE_WATCH, [{ uri, line, scope: 'file' }]));
+  }
+  if (ws?.watches && ws.watches.length > 0) main.push(action(`Playwright: Stop watching (${ws.watches.length})`, COMMAND_STOP_WATCHING, [{ uri }]));
+  // Locators: pick one in the browser, or highlight the one on the cursor's line while a browser is open.
+  if (owner) {
+    const picking = picks.has(owner.config.configPath);
+    main.push(action(picking ? 'Playwright: Cancel pick locator' : 'Playwright: Pick locator', picking ? COMMAND_CANCEL_PICK_LOCATOR : COMMAND_PICK_LOCATOR, [{ uri, line, character }]));
+    if (browsers.has(owner.ws.rootPath)) {
+      const lineText = documents.get(uri)?.getText({ start: { line, character: 0 }, end: { line: line + 1, character: 0 } }) ?? '';
+      const locator = locatorAt(lineText.replace(/\r?\n$/, ''), character);
+      if (locator) main.push(action(`Playwright: Highlight locator ${locator.length > 60 ? `${locator.slice(0, 57)}...` : locator}`, COMMAND_HIGHLIGHT_LOCATOR, [{ uri, locator }]));
+      if (highlighted.has(owner.config.configPath)) main.push(action('Playwright: Hide locator highlight', COMMAND_HIDE_HIGHLIGHT, [{ uri }]));
+    }
+  }
+  // Feature 006: the run log, opened through window/showDocument.
+  if (ws?.lastRun && ws.outputFile && clientShowsDocuments) more.push(action('Playwright: Show last run output', COMMAND_SHOW_LAST_RUN_OUTPUT, [{ uri }]));
+  // Features 008 and 009: the trace of the test at the cursor; a run with the browser shown records none, so nothing is offered for it.
+  if (tracePreference.enabled && ctx && ctx.ws.traces && ctx.ws.traces.records.length > 0) {
+    const at = resolveTestLocation(ctx.config.tests.filter((t) => t.file === ctx.file), ctx.file, line + 1);
+    if (at.kind === 'test') more.push(action('Playwright: Show trace', COMMAND_SHOW_TRACE, [{ uri, line }]));
+  }
+  if (owner) {
+    // Feature 009: offered while the option is on or a server runs.
+    if (browserPreference.enabled || browsers.has(owner.ws.rootPath)) more.push(action('Playwright: Close all browsers', COMMAND_CLOSE_ALL_BROWSERS, [{ uri }]));
+    options.push(action(`Playwright: [${tracePreference.enabled ? 'x' : ' '}] Show trace viewer`, COMMAND_TOGGLE_TRACE_VIEWER, [{ uri }]));
+    options.push(action(`Playwright: [${browserPreference.enabled ? 'x' : ' '}] Show browser`, COMMAND_TOGGLE_SHOW_BROWSER, [{ uri }]));
+    // Feature 005: the project picker, one entry per project.
+    if (owner.config.projects.length >= 2) {
+      for (const name of owner.config.projects) {
+        const on = owner.config.selection.projects.includes(name);
+        options.push(action(`Playwright: [${on ? 'x' : ' '}] ${name}`, COMMAND_TOGGLE_PROJECT, [{ uri, project: name }]));
+      }
+      if (!allSelected(owner.config.selection, owner.config.projects)) {
+        options.push(action('Playwright: Select all projects', COMMAND_SELECT_ALL_PROJECTS, [{ uri }]));
+      }
+    }
+  }
+  return { main, more, options };
+}
+
 connection.onCodeAction((params) => {
   const uri = params.textDocument.uri;
   const gated = gatedWorkspace(uri);
   if (gated) return [action('Playwright: Enable test discovery', COMMAND_ENABLE_DISCOVERY, [{ uri }])];
-  const { ws, ctx } = testFileContext(uri);
-  const actions: CodeAction[] = [];
-  if (ctx) {
-    const line0 = params.range.start.line;
-    const location = resolveTestLocation(selectedTests(ctx.config, ctx.file), ctx.file, line0 + 1);
-    if (location.kind === 'test') actions.push(action('Playwright: Run test at cursor', COMMAND_RUN_AT_CURSOR, [{ uri, line: line0 }]));
-    else if (location.kind === 'describe') actions.push(action('Playwright: Run describe at cursor', COMMAND_RUN_AT_CURSOR, [{ uri, line: line0 }]));
-    actions.push(action('Playwright: Run file', COMMAND_RUN_FILE, [{ uri }]));
-    const scope = location.kind === 'file' ? 'in file' : `of ${location.kind} at cursor`;
-    actions.push(action(`Playwright: Update snapshots ${scope}`, COMMAND_UPDATE_SNAPSHOTS, [{ uri, line: line0 }]));
-    const watches = ctx.ws.watches ?? [];
-    const mark = (item: WatchItem | null) => (item && watches.some((w) => sameItem(w, item)) ? 'x' : ' ');
-    const testItem = watchItemAt(ctx.config, ctx.file, line0, 'test');
-    if (testItem) actions.push(action(`Playwright: [${mark(testItem)}] Watch test at cursor`, COMMAND_TOGGLE_WATCH, [{ uri, line: line0, scope: 'test' }]));
-    actions.push(action(`Playwright: [${mark(watchItemAt(ctx.config, ctx.file, line0, 'file'))}] Watch file`, COMMAND_TOGGLE_WATCH, [{ uri, line: line0, scope: 'file' }]));
-  }
-  if (ws?.watches && ws.watches.length > 0) actions.push(action(`Playwright: Stop watching (${ws.watches.length})`, COMMAND_STOP_WATCHING, [{ uri }]));
-  if (ws?.lastRun) actions.push(action('Playwright: Re-run last', COMMAND_RERUN_LAST, [{ uri }]));
-  const failedCount = ws?.failed?.targets.length ?? 0;
-  if (failedCount > 0) actions.push(action(`Playwright: Re-run failed (${failedCount})`, COMMAND_RERUN_FAILED, [{ uri }]));
-  // Feature 006: the run log, opened through window/showDocument.
-  if (ws?.lastRun && ws.outputFile && clientShowsDocuments) actions.push(action('Playwright: Show last run output', COMMAND_SHOW_LAST_RUN_OUTPUT, [{ uri }]));
-  const owner = configForDocument(uri);
-  // Feature 008: the trace viewer toggle from any served file of the config, and the trace of the test at the cursor.
-  if (owner) actions.push(action(`Playwright: [${tracePreference.enabled ? 'x' : ' '}] Show trace viewer`, COMMAND_TOGGLE_TRACE_VIEWER, [{ uri }]));
-  // Feature 009: a run with the browser shown records no trace, so nothing is offered for it.
-  if (tracePreference.enabled && ctx && ctx.ws.traces && ctx.ws.traces.records.length > 0) {
-    const cursorLine0 = params.range.start.line;
-    const at = resolveTestLocation(ctx.config.tests.filter((t) => t.file === ctx.file), ctx.file, cursorLine0 + 1);
-    if (at.kind === 'test') actions.push(action('Playwright: Show trace', COMMAND_SHOW_TRACE, [{ uri, line: cursorLine0 }]));
-  }
-  // Feature 009: the show browser toggle, and "Close all browsers" while the option is on or a server runs.
-  if (owner) {
-    actions.push(action(`Playwright: [${browserPreference.enabled ? 'x' : ' '}] Show browser`, COMMAND_TOGGLE_SHOW_BROWSER, [{ uri }]));
-    if (browserPreference.enabled || browsers.has(owner.ws.rootPath)) actions.push(action('Playwright: Close all browsers', COMMAND_CLOSE_ALL_BROWSERS, [{ uri }]));
-  }
-  // Locators: pick one in the browser, or highlight the one on the cursor's line while a browser is open.
-  if (owner) {
-    const picking = picks.has(owner.config.configPath);
-    actions.push(action(picking ? 'Playwright: Cancel pick locator' : 'Playwright: Pick locator', picking ? COMMAND_CANCEL_PICK_LOCATOR : COMMAND_PICK_LOCATOR, [{ uri, line: params.range.start.line, character: params.range.start.character }]));
-    if (browsers.has(owner.ws.rootPath)) {
-      const lineText = documents.get(uri)?.getText({ start: { line: params.range.start.line, character: 0 }, end: { line: params.range.start.line + 1, character: 0 } }) ?? '';
-      const locator = locatorAt(lineText.replace(/\r?\n$/, ''), params.range.start.character);
-      if (locator) actions.push(action(`Playwright: Highlight locator ${locator.length > 60 ? `${locator.slice(0, 57)}...` : locator}`, COMMAND_HIGHLIGHT_LOCATOR, [{ uri, locator }]));
-      if (highlighted.has(owner.config.configPath)) actions.push(action('Playwright: Hide locator highlight', COMMAND_HIDE_HIGHLIGHT, [{ uri }]));
-    }
-  }
-  // Feature 005: the project picker, one entry per project, from any served file of the config.
-  if (owner && owner.config.projects.length >= 2) {
-    for (const name of owner.config.projects) {
-      const on = owner.config.selection.projects.includes(name);
-      actions.push(action(`Playwright: [${on ? 'x' : ' '}] ${name}`, COMMAND_TOGGLE_PROJECT, [{ uri, project: name }]));
-    }
-    if (!allSelected(owner.config.selection, owner.config.projects)) {
-      actions.push(action('Playwright: Select all projects', COMMAND_SELECT_ALL_PROJECTS, [{ uri }]));
-    }
-  }
-  return actions;
+  const position: MenuPosition = { uri, line: params.range.start.line, character: params.range.start.character };
+  const { main, more, options } = menuAt(position);
+  // A submenu with a single entry would only cost a click.
+  if (more.length === 1) main.push(more[0]);
+  else if (more.length > 1) main.push(action('Playwright: More…', COMMAND_SHOW_MORE, [position]));
+  if (options.length > 0) main.push(action('Playwright: Options…', COMMAND_SHOW_OPTIONS, [position]));
+  return main;
 });
+
+/**
+ * Opens a submenu as a message with one button per entry and runs the chosen one. Built from the
+ * state at this moment, so its check marks are right even when Zed shows a cached menu. Zed never
+ * answers a dismissed message, so the caller must not await this.
+ */
+async function openSubmenu(which: 'more' | 'options', position: MenuPosition): Promise<void> {
+  const entries = menuAt(position)[which];
+  if (entries.length === 0) return notPlaywright(position.uri);
+  const label = (entry: CodeAction) => entry.title.replace(/^Playwright: /, '');
+  const choice = await reporter.ask(which === 'more' ? 'Playwright: more actions' : 'Playwright: options (choose one to switch it)', ...entries.map(label));
+  const chosen = entries.find((entry) => label(entry) === choice)?.command;
+  if (chosen) await runCommand(chosen.command, chosen.arguments);
+}
 
 // Every discovered test as a workspace symbol, for the editor's project symbol search.
 connection.onWorkspaceSymbol((params) => {
@@ -1441,10 +1482,10 @@ async function selectAllProjectsCommand(uri: string): Promise<void> {
   await applySelectionChange(owner.config, selectAll(owner.config.projects));
 }
 
-connection.onExecuteCommand(async (params) => {
-  const arg = (params.arguments?.[0] ?? {}) as { uri?: string; line?: number; character?: number; project?: string; scope?: string; locator?: string };
+async function runCommand(command: string, args: unknown[] | undefined): Promise<void> {
+  const arg = (args?.[0] ?? {}) as { uri?: string; line?: number; character?: number; project?: string; scope?: string; locator?: string };
   try {
-    switch (params.command) {
+    switch (command) {
       case COMMAND_RUN_AT_CURSOR:
         if (typeof arg.uri === 'string' && typeof arg.line === 'number') await runAtCursor(arg.uri, arg.line);
         else reporter.showError('Playwright: run at cursor needs a document and a line');
@@ -1466,6 +1507,17 @@ connection.onExecuteCommand(async (params) => {
       case COMMAND_STOP_WATCHING:
         stopWatchingCommand(arg.uri);
         break;
+      case COMMAND_SHOW_MORE:
+      case COMMAND_SHOW_OPTIONS: {
+        if (typeof arg.uri !== 'string') {
+          reporter.showError('Playwright: this menu needs a document');
+          break;
+        }
+        const gated = gatedWorkspace(arg.uri);
+        if (gated) refuseNotEnabled(gated);
+        else void openSubmenu(command === COMMAND_SHOW_MORE ? 'more' : 'options', { uri: arg.uri, line: arg.line ?? 0, character: arg.character ?? 0 });
+        break;
+      }
       case COMMAND_PICK_LOCATOR:
         if (typeof arg.uri === 'string') await pickLocatorCommand(arg.uri, arg.line ?? 0, arg.character ?? 0);
         else reporter.showError('Playwright: pick locator needs a document');
@@ -1522,9 +1574,20 @@ connection.onExecuteCommand(async (params) => {
         break;
     }
   } catch (error) {
-    reporter.showError(`Playwright command ${params.command} failed: ${(error as Error).message}`);
+    reporter.showError(`Playwright command ${command} failed: ${(error as Error).message}`);
   }
+}
+
+connection.onExecuteCommand(async (params) => {
+  await runCommand(params.command, params.arguments);
   return null;
+});
+
+/** Debug request used by tests: the entries behind "More…" and "Options…" at a position. */
+connection.onRequest('playwright/submenus', (position: MenuPosition) => {
+  if (gatedWorkspace(position.uri)) return [];
+  const { more, options } = menuAt(position);
+  return [...more, ...options];
 });
 
 /** Debug request used by tests and troubleshooting: a snapshot of detected workspaces. */

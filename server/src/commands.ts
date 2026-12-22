@@ -22,6 +22,8 @@ export const COMMAND_PICK_LOCATOR = 'playwright.pickLocator';
 export const COMMAND_CANCEL_PICK_LOCATOR = 'playwright.cancelPickLocator';
 export const COMMAND_HIGHLIGHT_LOCATOR = 'playwright.highlightLocator';
 export const COMMAND_HIDE_HIGHLIGHT = 'playwright.hideHighlight';
+export const COMMAND_SHOW_MORE = 'playwright.showMore';
+export const COMMAND_SHOW_OPTIONS = 'playwright.showOptions';
 export const ALL_COMMANDS = [
   COMMAND_RUN_AT_CURSOR,
   COMMAND_RUN_FILE,
@@ -42,6 +44,8 @@ export const ALL_COMMANDS = [
   COMMAND_CANCEL_PICK_LOCATOR,
   COMMAND_HIGHLIGHT_LOCATOR,
   COMMAND_HIDE_HIGHLIGHT,
+  COMMAND_SHOW_MORE,
+  COMMAND_SHOW_OPTIONS,
 ];
 
 export const STEP_REPORTER_FILE = 'step-reporter.js';

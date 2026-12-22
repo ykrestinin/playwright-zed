@@ -126,7 +126,6 @@ describe('show browser toggle and visible runs (US1)', () => {
     const list = titles(await client.codeActions(PASSING, L.adds));
     expect(list).toContain(ON_TITLE);
     expect(list).toContain(CLOSE_TITLE);
-    expect(list.indexOf(CLOSE_TITLE)).toBe(list.indexOf(ON_TITLE) + 1);
   });
 
   it('(d) a single-test run with the option on goes through one headless kept browser', async () => {

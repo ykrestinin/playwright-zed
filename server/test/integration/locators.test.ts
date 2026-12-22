@@ -18,14 +18,7 @@ const L = { goodLocator: 4, badLocator: 5 };
 let dir: string;
 let client: TestClient;
 const spec = () => path.join(dir, 'tests', 'pick.spec.ts');
-const titles = async (line0: number, character = 10) => {
-  const actions = await client.request<any[]>('textDocument/codeAction', {
-    textDocument: { uri: `file://${spec()}` },
-    range: { start: { line: line0, character }, end: { line: line0, character } },
-    context: { diagnostics: [] },
-  });
-  return actions;
-};
+const titles = (line0: number, character = 10) => client.codeActions(spec(), line0, character);
 const logs = () => client.messages('window/logMessage').map((m) => m.params.message as string);
 
 beforeAll(async () => {

@@ -210,6 +210,11 @@ workspace folder.
 
 ![The code action menu on a test line: run, update snapshots, watch, re-run failed, show trace viewer, show browser, pick locator and the project toggles](docs/images/actions-menu.jpg)
 
+The menu keeps the everyday actions. **Playwright: More…** and **Playwright: Options…** open a
+notification with a button for each remaining entry: rarer actions (update snapshots, watch
+the file, the last run's output, traces, closing browsers) and the switches (trace viewer,
+browser, projects). When only one rarer action applies, it is shown in the menu itself.
+
 | Action                           | How                                                                                |
 | -------------------------------- | ---------------------------------------------------------------------------------- |
 | Run the test under the cursor    | `ctrl-.` then **Playwright: Run test at cursor**, or click the **▶ Run test** lens |
@@ -217,20 +222,20 @@ workspace folder.
 | Run the whole file               | `ctrl-.` then **Playwright: Run file**                                             |
 | Repeat the last run              | `ctrl-.` anywhere in the workspace, **Playwright: Re-run last**                    |
 | Re-run only the failed tests     | `ctrl-.` after a run with failures, **Playwright: Re-run failed (N)**              |
-| Update snapshots                 | `ctrl-.` in a test, describe or file, **Playwright: Update snapshots …**           |
+| Update snapshots                 | `ctrl-.` in a test, describe or file, **More…**, **Update snapshots …**            |
 | See a test's last result         | hover over the test's title line after a run                                       |
 | Jump to a test by its title      | `cmd-t` (`project symbols: toggle`), type part of the title                        |
-| Re-run tests on every save       | `ctrl-.` in a test or file, **Playwright: [ ] Watch test at cursor** / **Watch file** |
+| Re-run tests on every save       | `ctrl-.` in a test or file, **Playwright: [ ] Watch test at cursor**, or **More…**, **Watch file** |
 | Pick a locator in the browser    | `ctrl-.` anywhere in the project, **Playwright: Pick locator**, click an element    |
 | Highlight a locator              | `ctrl-.` on a line with `getBy…`/`locator(…)` while a browser is open               |
 | Enable discovery after "Not now" | `ctrl-.` in any file of that folder, **Playwright: Enable test discovery**         |
-| Choose the projects (browsers)   | `ctrl-.` in any file of the config, toggle **Playwright: [ ] <project>**            |
-| Run in every project             | `ctrl-.`, **Playwright: Select all projects**                                      |
-| Read the full output of a run    | `ctrl-.` after a run, **Playwright: Show last run output**                         |
-| Record and show traces           | `ctrl-.` in any file of the config, **Playwright: [ ] Show trace viewer**          |
-| Open the trace of one test       | cursor in the test after a run, `ctrl-.`, **Playwright: Show trace**               |
-| Watch tests in a visible browser | `ctrl-.` in any file of the config, **Playwright: [ ] Show browser**               |
-| Close the kept browser           | `ctrl-.`, **Playwright: Close all browsers**                                       |
+| Choose the projects (browsers)   | `ctrl-.` in any file of the config, **Options…**, **[ ] <project>**                 |
+| Run in every project             | `ctrl-.`, **Options…**, **Select all projects**                                    |
+| Read the full output of a run    | `ctrl-.` after a run, **More…**, **Show last run output**                          |
+| Record and show traces           | `ctrl-.` in any file of the config, **Options…**, **[ ] Show trace viewer**        |
+| Open the trace of one test       | cursor in the test after a run, `ctrl-.`, **More…**, **Show trace**                |
+| Watch tests in a visible browser | `ctrl-.` in any file of the config, **Options…**, **[ ] Show browser**             |
+| Close the kept browser           | `ctrl-.`, **More…**, **Close all browsers**                                        |
 
 Notes:
 
@@ -277,10 +282,10 @@ Notes:
   message starts with the project in brackets, for example `[mobile] adds numbers: ...`.
 - With several configuration files, the one nearest to the test file is used.
 - Playwright below v1.38 produces a single warning and disables running.
-- After toggling a project, the trace viewer or the browser option, a notification confirms
-  the new state. Zed keeps the `ctrl-.` menu cached per cursor position, so reopening it at
-  the very same spot still shows the old `[x]` marks; move the cursor (another line is
-  enough) and the menu is refetched with the current state.
+- Every switch is confirmed by a notification. The marks in **More…** and **Options…** are
+  always current. Zed keeps the `ctrl-.` menu itself cached per cursor position, so the
+  `[x]` of **Watch test at cursor** can be old at the very same spot; move the cursor to
+  another line and the menu is refetched.
 
 ### Three ways to run a test
 
@@ -307,9 +312,9 @@ session, so this split cannot be folded into one entry.
 Playwright runs each test once per project of your `playwright.config.*`, and most projects
 name a browser. Like the VS Code extension, the runner starts with the **first project**
 selected; a configuration with a single project behaves exactly as before and shows no
-picker. In any file that belongs to a configuration with two or more projects, `ctrl-.`
-lists them as `Playwright: [x] chromium`, `Playwright: [ ] firefox`, and so on. Choosing an
-entry toggles that project; at least one stays selected. **Playwright: Select all projects**
+picker. In any file that belongs to a configuration with two or more projects, **Options…**
+in the `ctrl-.` menu lists them as `[x] chromium`, `[ ] firefox`, and so on. Choosing an
+entry toggles that project; at least one stays selected. **Select all projects**
 selects every one. Runs pass the selected projects to Playwright (no filter when all are
 selected), the run lenses show only tests that run in a selected project, and the progress
 message names the projects used.
@@ -324,8 +329,8 @@ A team default for a folder is the `projects` key of the settings block in
 configuration does not define produce one warning listing the available projects. This
 setting is specific to the Zed extension; the upstream VS Code extension has no equivalent.
 
-Every toggle is confirmed by a notification naming the projects now selected (see the menu
-caching note under [Actions](#actions)).
+Every toggle is confirmed by a notification naming the projects now selected (see
+[Actions](#actions)).
 
 ### Step labels and run output
 
@@ -337,7 +342,7 @@ caching note under [Actions](#actions)).
   of them, and closing and reopening an unedited file brings them back. Steps inside helper
   files and page objects are labelled there. The labels need inlay hints turned on, see
   [Settings](#settings).
-- **Playwright: Show last run output** opens the complete output of the latest run in an
+- **Show last run output** (under **More…**) opens the complete output of the latest run in an
   editor tab. The output is written to the `runs/` folder under the state directory, one
   file per workspace, latest run only, and opened as a normal buffer. Zed keeps the tab in
   sync with the file, so the next run updates it in place. Put the cursor on a
@@ -347,8 +352,8 @@ caching note under [Actions](#actions)).
 
 ![The Playwright trace viewer in front of Zed with the trace of the test that just ran](docs/images/trace-viewer.jpg)
 
-Like the VS Code extension's **Show trace viewer** checkbox, **Playwright: [ ] Show trace
-viewer** (in the `ctrl-.` menu of any file that belongs to a Playwright configuration) makes
+Like the VS Code extension's **Show trace viewer** checkbox, **[ ] Show trace
+viewer** (under **Options…** in the `ctrl-.` menu of any file that belongs to a Playwright configuration) makes
 every run record a full [trace](https://playwright.dev/docs/trace-viewer) and opens
 Playwright's own trace viewer window for it:
 
@@ -356,11 +361,11 @@ Playwright's own trace viewer window for it:
   test, following it while it runs and showing the final trace when it ends. Later single-test
   runs reuse the same window. If you close the window, the next trace opens a new one.
 - After **Run file**, **Run describe** or **Re-run last**, put the cursor inside a test and
-  choose **Playwright: Show trace** to see that test's trace from the last run. A test that
+  choose **More…**, **Show trace** to see that test's trace from the last run. A test that
   recorded none (skipped, or not part of the run) gets a message instead.
-- Choose **Playwright: [x] Show trace viewer** again to turn it off: the window closes and
+- Choose **[x] Show trace viewer** again to turn it off: the window closes and
   runs go back to your configuration's own `trace` setting. Every toggle is confirmed by a
-  notification, for the same menu-caching reason as the project picker.
+  notification.
 
 While it is on, runs pass `--trace on` to Playwright, so they take a little longer and
 `test-results/` holds a `trace.zip` per test; Playwright manages those files, the extension
@@ -377,20 +382,19 @@ folder or team default is the `showTrace` key of the settings block in
 
 ![A Chromium window in front of Zed with the page of the test that just ran; it stays open after the run](docs/images/show-browser.jpg)
 
-Like the VS Code extension's **Show browser** checkbox, **Playwright: [ ] Show browser** (in
-the `ctrl-.` menu of any file that belongs to a Playwright configuration) makes every run
+Like the VS Code extension's **Show browser** checkbox, **[ ] Show browser** (under
+**Options…** in the `ctrl-.` menu of any file that belongs to a Playwright configuration) makes every run
 open a visible browser window and keeps that browser alive between runs:
 
 - Runs go through the browser one test at a time (`--headed --workers 1`), so you can watch
   what the test does. The window stays open after the run with the last page still shown,
   and the next run continues in the same window. Close the window by hand and the next run
   opens a new one.
-- **Playwright: Close all browsers** closes the kept browser without changing the option;
+- **Close all browsers** (under **More…**) closes the kept browser without changing the option;
   the next run opens a fresh one. It is refused while a run is in progress.
-- Choose **Playwright: [x] Show browser** again to turn it off: the browser closes (after
+- Choose **[x] Show browser** again to turn it off: the browser closes (after
   the current run, if one is in progress) and runs go back to headless with your
-  configuration's own worker count. Every toggle is confirmed by a notification, for the same
-  menu-caching reason as the project picker.
+  configuration's own worker count. Every toggle is confirmed by a notification.
 - A shown run never records a trace (`--trace off`), as upstream does, and the two options
   exclude each other: turning **Show browser** on turns **Show trace viewer** off and
   closes its window; turning **Show trace viewer** on turns **Show browser** off and closes
@@ -606,7 +610,7 @@ completion menu.
 
 ### Terminal output (optional)
 
-Extensions cannot write to Zed's terminal panel. **Playwright: Show last run output** gives
+Extensions cannot write to Zed's terminal panel. **Show last run output** gives
 you the same text in an editor tab. For a real terminal, use the `Playwright CLI:` tasks
 from [Debugging with breakpoints](#debugging-with-breakpoints) and pick the task itself
 instead of its **debug:** variant: it runs `npx playwright test <file>:<line>` in Zed's
@@ -622,7 +626,7 @@ offer it.
   panel an extension could fill. The tasks recipe under
   [Terminal output](#terminal-output-optional) is the way to a real terminal.
 - Both surfaces are opt-in through Zed settings (`code_lens`, `inlay_hints`).
-- "Show trace viewer" is an entry in the `ctrl-.` menu rather than a checkbox in a settings
+- "Show trace viewer" is an entry under **Options…** in the `ctrl-.` menu rather than a checkbox in a settings
   view, and the trace of a particular test is chosen with the cursor rather than in a Test
   Explorer tree, because Zed has neither. The viewer window starts with the first trace to
   show instead of before the run.
@@ -634,9 +638,9 @@ offer it.
   of reusing one. The kept browser is closed by the action or by turning the option off;
   closing its last page by hand does not stop it (the next run simply opens a new page in
   it).
-- Zed caches the `ctrl-.` menu per cursor position, so the `[x]` marks of the project,
-  trace viewer and browser toggles lag one toggle behind at an unchanged cursor; the
-  confirmation notification shows the real state.
+- Zed caches the `ctrl-.` menu per cursor position, so the `[x]` of **Watch test at
+  cursor** can lag behind at an unchanged cursor; the confirmation notification shows the
+  real state.
 - After an update or reinstall of the extension in the same Zed session, Zed keeps the
   Playwright server stopped until you run `editor: restart language server` (see
   [Install](#install)).
@@ -720,9 +724,9 @@ After a Rust change run `zed: install dev extension` again, then
    | Re-run             | in `playwright.config.ts`, **Re-run last**                                             | previous selection runs again                                                                     |
    | Cancel             | start two runs back to back                                                            | "cancelled" warning, then the second result                                                       |
    | Unsaved            | edit without saving, run                                                               | "unsaved changes" warning, saved file runs                                                        |
-   | Update snapshots   | in `tests/helpers/shop.ts` change a product and save; run `product list matches the snapshot`; then **Update snapshots of test at cursor** | fails, then passes; `products.txt` holds the new name (undo both files afterwards)                |
-   | Watch              | in `playground.spec.ts`, **Watch file**, then save `tests/helpers/shop.ts`             | the three playground tests run again                                                              |
-   | Pick locator       | **Show browser** on, run `orders with a name`, then **Pick locator** and click **Order** in the browser | notification with `getByRole('button', { name: 'Order' })`; **Insert at cursor** inserts it       |
+   | Update snapshots   | in `tests/helpers/shop.ts` change a product and save; run `product list matches the snapshot`; then **More…**, **Update snapshots of test at cursor** | fails, then passes; `products.txt` holds the new name (undo both files afterwards)                |
+   | Watch              | in `playground.spec.ts`, **More…**, **Watch file**, then save `tests/helpers/shop.ts`             | the three playground tests run again                                                              |
+   | Pick locator       | **Options…**, **[ ] Show browser**, run `orders with a name`, then **Pick locator** and click **Order** in the browser | notification with `getByRole('button', { name: 'Order' })`; **Insert at cursor** inserts it       |
    | Highlight locator  | after that run, cursor on the `getByLabel('Name')` line, **Highlight locator …**       | the Name field is outlined in the browser                                                         |
    | Trust remembered   | restart Zed, open the fixture                                                          | no question; lenses appear; the log shows `Zed trusts <path>; test discovery enabled without asking` |
    | Declined discovery | Zed before 0.218: restart Zed, open the fixture, click **Not now**                     | no lenses; `ctrl-.` offers only **Playwright: Enable test discovery**; using it brings the lenses |
