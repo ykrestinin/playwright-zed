@@ -643,10 +643,11 @@ On Linux the script is `$HOME/.local/state/playwright-zed-language-server/result
 server writes it when it starts, into the state directory listed in [Settings](#settings).
 
 - Run `task: spawn` → **Playwright results** once and leave the tab open. Runs from the
-  lenses, the menu and watch appear in it.
+  lenses, the menu and watch appear in it, each run on a cleared screen.
 - While the tab is open, a finished run shows no notification, also when the terminal panel
   is hidden. Error markers, step labels and hover stay. Close the tab (or press `ctrl-c` in
   it) to get the notifications back.
+- **Rerun task** on the tab repeats the last run started from the editor.
 - Runs use Playwright's list reporter, not the reporters of your configuration, so the output
   of custom reporters is not in the tab.
 

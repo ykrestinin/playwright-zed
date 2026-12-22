@@ -8,11 +8,13 @@ import { OUTPUT_CAP_BYTES, RUNS_SUBDIR } from './output';
  * every run started from the editor. Zed lets a language server neither open a terminal nor
  * write to one, so the two sides meet in files under the state directory:
  * - `runs/<key>.live`: the newest run's output as it arrives, a new file (inode) per run;
- * - `runs/<key>.viewer`: touched by an open tab every second, so the server knows it is there.
+ * - `runs/<key>.viewer`: touched by an open tab every second, so the server knows it is there;
+ * - `runs/<key>.rerun`: left by a tab that "Rerun task" restarted, a request to repeat the last run.
  */
 export interface LiveFiles {
   live: string;
   viewer: string;
+  rerun: string;
 }
 
 /** A tab that stopped touching its file for this long was killed without cleaning up. */
@@ -23,12 +25,24 @@ export const LAUNCHER_FILE = 'results.js';
 
 export function liveFiles(dir: string, rootPath: string): LiveFiles {
   const key = crypto.createHash('sha1').update(rootPath).digest('hex').slice(0, 16);
-  return { live: path.join(dir, RUNS_SUBDIR, `${key}.live`), viewer: path.join(dir, RUNS_SUBDIR, `${key}.viewer`) };
+  const at = (extension: string) => path.join(dir, RUNS_SUBDIR, `${key}.${extension}`);
+  return { live: at('live'), viewer: at('viewer'), rerun: at('rerun') };
 }
 
 export function viewerOpen(files: LiveFiles, now: number = Date.now()): boolean {
   try {
     return now - fs.statSync(files.viewer).mtimeMs < VIEWER_STALE_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** Takes the tab's request to repeat the last run, if there is a recent one; an old one is dropped. */
+export function takeRerunRequest(files: LiveFiles, now: number = Date.now()): boolean {
+  try {
+    const { mtimeMs } = fs.statSync(files.rerun);
+    fs.unlinkSync(files.rerun);
+    return now - mtimeMs < VIEWER_STALE_MS;
   } catch {
     return false;
   }

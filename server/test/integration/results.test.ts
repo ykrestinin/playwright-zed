@@ -23,6 +23,13 @@ beforeEach(() => {
   shown = '';
 });
 
+function openTab(): void {
+  const child = spawn(process.execPath, [path.join(client.stateDir, 'results.js'), FIXTURE], { stdio: ['ignore', 'pipe', 'inherit'] });
+  child.stdout!.on('data', (chunk: Buffer) => {
+    if (child === tab) shown += chunk.toString();
+  });
+  tab = child;
+}
 const run = (file: string, line: number) => client.execute(RUN_AT_CURSOR, [{ uri: uriOf(file), line }]);
 const summaries = () => client.showMessages().filter((m) => /passed, \d+ failed/.test(m));
 async function until(probe: () => boolean, what: string): Promise<void> {
@@ -39,13 +46,14 @@ it('without a results tab a run ends with a notification', async () => {
 });
 
 it('an open tab shows runs in color, in place of the notification', async () => {
-  tab = spawn(process.execPath, [path.join(client.stateDir, 'results.js'), FIXTURE], { stdio: ['ignore', 'pipe', 'inherit'] });
-  tab.stdout!.on('data', (chunk: Buffer) => (shown += chunk.toString()));
+  openTab();
   await until(() => shown.includes('Playwright results for sample-project') && shown.includes('1 passed'), 'the last run on opening');
 
   shown = '';
   await run(PASSING, 2);
   await until(() => /1 passed/.test(shown), 'the passed run');
+  // Each run starts on a cleared screen.
+  expect(shown.startsWith('\u001b[H\u001b[2J\u001b[3J')).toBe(true);
   expect(shown).toContain('── tests/passing.spec.ts:3 [chromium]');
   expect(shown).toContain('\u001b[32m');
   expect(shown).toMatch(/✓|ok/);
@@ -62,6 +70,26 @@ it('an open tab shows runs in color, in place of the notification', async () => 
   const log = (await client.status())[0].outputFile as string;
   expect(fs.readFileSync(log, 'utf8')).toMatch(/1 failed/);
   expect(fs.readFileSync(log, 'utf8')).not.toContain('\u001b');
+});
+
+it.each(['before', 'after'])('"Rerun task" repeats the last run; Zed ends the old process %s the new one starts', async (order) => {
+  const old = tab!;
+  const ended = new Promise((r) => old.once('exit', r));
+  if (order === 'before') {
+    old.kill('SIGHUP');
+    await ended;
+  }
+  shown = '';
+  openTab();
+  if (order === 'after') {
+    setTimeout(() => old.kill('SIGHUP'), 300);
+    await ended;
+  }
+  await until(() => /1 failed/.test(shown), 'the repeated run');
+  expect(shown.match(/── /g)).toHaveLength(1); // the earlier run is not shown again
+  expect(shown).toContain('\u001b[31m');
+  await client.waitForStatus((s) => (s[0].marks.active.length === 0 ? true : null));
+  expect(summaries()).toEqual([]);
 });
 
 it('closing the tab brings the notification back', async () => {

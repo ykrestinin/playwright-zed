@@ -345,7 +345,7 @@ describe('toggles during a run (US3)', () => {
     await toggle(client);
     await run;
     await finished(client);
-    expect(client.showMessages(MessageType.Info).some((m) => /^Playwright: 1 passed/.test(m))).toBe(true);
+    expect(client.showMessages()).toContainEqual(expect.stringMatching(/^Playwright: 1 passed/));
     expect(runCommandLine(client)).toContain('--trace on');
     const status = await client.status();
     expect(status[0].traceViewer.enabled).toBe(false);

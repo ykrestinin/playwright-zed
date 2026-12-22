@@ -59,7 +59,7 @@ import { ViewerSessions, latestTraceFor, parseShowTraceSetting, resolveTracePref
 import { DISCOVERY_NOT_NOW, DISCOVERY_RUN, Reporter, failureLabel } from './reporting';
 import { RunManager, emptyCounts, summarize } from './runner';
 import { applyEvent, clearFile, createMarks, endRun, hintsFor, startRun as beginMarks } from './marks';
-import { LiveRun, liveFiles, viewerOpen, writeLauncher } from './live';
+import { LiveRun, liveFiles, takeRerunRequest, viewerOpen, writeLauncher } from './live';
 import { formatRunLog, runLogFor, writeRunLog } from './output';
 import { editorHasTrustGate } from './trust';
 import type { BrowserPreference, DiscoveredTest, PlaywrightConfig, ProjectSelection, RunRequest, RunResult, RunTrigger, TestLocation, TracePreference, Workspace } from './types';
@@ -1055,6 +1055,8 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
   // The results tab, when one is open, shows this run live and takes the place of its notification.
   const resultsFiles = liveFiles(stateDir(), ws.rootPath);
   const inTab = viewerOpen(resultsFiles);
+  takeRerunRequest(resultsFiles); // this run answers it
+  watchRerunRequests();
   const projectsNote = multiProject ? ` [${request.projects.join(', ')}]` : '';
   const live = new LiveRun(resultsFiles.live, `${target}${projectsNote}`, inTab, new Date(request.startedAt), (problem) =>
     reporter.log(`playwright: run ${request.id} could not write ${resultsFiles.live}: ${problem}`),
@@ -1597,6 +1599,23 @@ async function rerunFailed(uri?: string): Promise<void> {
     return;
   }
   await startRun(ws, locationForTargets(failed.targets), failed.config, 'failed');
+}
+
+const RERUN_POLL_MS = 300;
+let rerunTimer: NodeJS.Timeout | null = null;
+
+/** "Rerun task" on the results tab repeats the workspace's last run; watched from the first run on. */
+function watchRerunRequests(): void {
+  rerunTimer ??= setInterval(() => {
+    for (const ws of workspaces.values()) {
+      if (!ws.lastRun || !takeRerunRequest(liveFiles(stateDir(), ws.rootPath))) continue;
+      reporter.log('playwright: re-run requested from the results tab');
+      const { location, config } = ws.lastRun;
+      startRun(ws, location, config, 'rerun')
+        .catch((error) => reporter.showError(`Playwright: ${(error as Error).message}`))
+        .finally(refreshLensRows);
+    }
+  }, RERUN_POLL_MS).unref();
 }
 
 async function rerunLast(uri?: string): Promise<void> {

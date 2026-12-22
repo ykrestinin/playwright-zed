@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LiveRun, VIEWER_STALE_MS, liveFiles, viewerOpen, writeLauncher } from '../../src/live';
+import { LiveRun, VIEWER_STALE_MS, liveFiles, viewerOpen, takeRerunRequest, writeLauncher } from '../../src/live';
 import { follow } from '../../src/results';
 
 let dir: string;
@@ -59,6 +59,20 @@ describe('viewerOpen', () => {
     expect(viewerOpen(files)).toBe(true);
     expect(viewerOpen(files, Date.now() + VIEWER_STALE_MS + 1000)).toBe(false);
     expect(viewerOpen(liveFiles(dir, '/other'))).toBe(false);
+  });
+});
+
+describe('takeRerunRequest', () => {
+  it('takes a recent request once and drops an old one', () => {
+    const files = liveFiles(dir, '/w');
+    expect(takeRerunRequest(files)).toBe(false);
+    fs.mkdirSync(path.dirname(files.rerun));
+    fs.writeFileSync(files.rerun, '');
+    expect(takeRerunRequest(files)).toBe(true);
+    expect(takeRerunRequest(files)).toBe(false);
+    fs.writeFileSync(files.rerun, '');
+    expect(takeRerunRequest(files, Date.now() + VIEWER_STALE_MS + 1000)).toBe(false);
+    expect(fs.existsSync(files.rerun)).toBe(false);
   });
 });
 
