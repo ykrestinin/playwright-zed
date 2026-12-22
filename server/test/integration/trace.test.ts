@@ -111,7 +111,13 @@ describe('trace viewer toggle and recording (US1)', () => {
     expect(traces.records[0].path).toMatch(/trace\.zip$/);
     expect(fs.existsSync(traces.records[0].path)).toBe(true);
     expect(status[0].marks.runId).toBe(traces.runId);
-    expect(titles(await client.codeActions(PASSING, L.adds))).toContain(SHOW_TITLE);
+    // Its trace opened by itself, so there is nothing to offer until the window is closed.
+    const offers = async () => ({ menu: titles(await client.codeActions(PASSING, L.adds)).includes(SHOW_TITLE), lens: (await client.allCodeLenses(PASSING)).some((l) => l.command.title === 'Show trace') });
+    const [viewer] = (await client.status())[0].traceViewers as ViewerSessionStatus[];
+    expect(await offers()).toEqual({ menu: false, lens: false });
+    process.kill(viewer.pid);
+    await client.waitForStatus((s) => ((s[0].traceViewers as unknown[]).length === 0 ? true : null), 10_000);
+    expect(await offers()).toEqual({ menu: true, lens: true });
   });
 
   it('(e) a single-test run that records no trace says so', async () => {

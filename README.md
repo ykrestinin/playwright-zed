@@ -218,8 +218,8 @@ viewer, browser, projects, a test's trace, picking a locator). When only one rar
 ![The lenses above a test: Run test, watch (on) and Options](docs/images/options-lens.jpg)
 
 Next to every **▶ Run test** and **▶ Run describe** stand the entries about that test: **watch**
-and, while **trace** is on and the last run recorded one, **Show trace**. **⚙ Options** unfolds, in the same row, what
-counts for every test:
+and, with **trace** on, **Show trace** when the last run recorded a trace that is not on
+screen already. **⚙ Options** unfolds, in the same row, what counts for every test:
 
 ![The unfolded row: Run test, watch, Options, watch file, trace, browser, chromium, mobile, all projects, Pick locator](docs/images/options-row.jpg)
 
@@ -373,8 +373,9 @@ Playwright's own trace viewer window for it:
   runs reuse the same window. If you close the window, the next trace opens a new one.
 - Run several tests (**▶ Run describe**, **Run file**, **Re-run failed**) and the viewer opens
   when the run ends, with the first failed test, or the one that finished last when all passed.
-- To see another test of that run, click **Show trace** at it. A test
-  that recorded none (skipped, or not part of the run) gets a message instead.
+- To see another test of that run, click **Show trace** at it. The test whose trace is open
+  has no such entry (it returns when you close the window), nor has a test that recorded no
+  trace (skipped, or not part of the run).
 - Choose **[x] Show trace viewer** again to turn it off: the window closes and
   runs go back to your configuration's own `trace` setting.
 

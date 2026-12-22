@@ -200,6 +200,38 @@ describe('ViewerSessions', () => {
     expect(sessions.show(config, '/w', zip)).toBe('same');
   });
 
+  it('loads a rewritten trace again although it is on screen, by another spelling of its path', () => {
+    vi.useFakeTimers();
+    const child = new FakeChild();
+    const sessions = new ViewerSessions(hooks(), () => child);
+    const zip = traceFile();
+    const respelled = zip.replace(/trace\.zip$/, './trace.zip');
+    sessions.show(config, '/w', zip, true);
+    for (let i = 0; i < 2; i++) {
+      vi.advanceTimersByTime(VIEWER_FIRST_WRITE_GRACE_MS);
+      expect(sessions.show(config, '/w', zip, true)).toBe('shown');
+    }
+    expect(child.written).toEqual([`${zip}\n`, `${respelled}\n`, `${zip}\n`]);
+    expect(path.resolve(respelled)).toBe(zip);
+    expect(sessions.list()[0].currentPath).toBe(zip);
+    expect(sessions.show(config, '/w', zip)).toBe('same');
+  });
+
+  it('knows which trace is on screen, or about to be, until the viewer closes', () => {
+    vi.useFakeTimers();
+    const child = new FakeChild();
+    const sessions = new ViewerSessions(hooks(), () => child);
+    const [first, second] = [traceFile(), traceFile()];
+    expect(sessions.isShowing(config.configPath, first)).toBe(false);
+    sessions.show(config, '/w', first);
+    expect(sessions.isShowing(config.configPath, first)).toBe(true);
+    sessions.show(config, '/w', second);
+    expect(sessions.isShowing(config.configPath, first)).toBe(false);
+    expect(sessions.isShowing(config.configPath, second)).toBe(true);
+    sessions.close(config.configPath);
+    expect(sessions.isShowing(config.configPath, second)).toBe(false);
+  });
+
   it('refuses a missing .zip without starting anything and drops a waiting .zip that disappeared', () => {
     vi.useFakeTimers();
     const spawn = vi.fn(() => new FakeChild());

@@ -186,6 +186,8 @@ interface Session extends ViewerSessionInfo {
   killTimer: NodeJS.Timeout | null;
   /** The newest path waiting for its turn; a newer request replaces it. */
   pending: string | null;
+  /** The last path as it was written, see `flush`. */
+  sent: string | null;
   lastWriteAt: number;
   flushTimer: NodeJS.Timeout | null;
 }
@@ -227,11 +229,12 @@ export class ViewerSessions {
     private readonly node: string = process.execPath,
   ) {}
 
-  show(config: Pick<PlaywrightConfig, 'configPath' | 'playwrightCli'>, rootPath: string, tracePath: string): ShowOutcome {
+  /** `rewritten`: a run just wrote this file, so it is loaded again even when it is already on screen. */
+  show(config: Pick<PlaywrightConfig, 'configPath' | 'playwrightCli'>, rootPath: string, tracePath: string, rewritten = false): ShowOutcome {
     if (!isLiveTrace(tracePath) && !fileExists(tracePath)) return 'missing';
     const session = this.sessions.get(config.configPath) ?? this.start(config, rootPath);
     if (!session) return 'failed';
-    if (session.pending === tracePath || (session.pending === null && session.currentPath === tracePath)) return 'same';
+    if (session.pending === tracePath || (!rewritten && session.pending === null && session.currentPath === tracePath)) return 'same';
     session.pending = tracePath;
     return this.flush(session) ? 'shown' : 'failed';
   }
@@ -255,12 +258,16 @@ export class ViewerSessions {
       this.hooks.onDropped(session.configName, tracePath);
       return true;
     }
+    // The viewer ignores the very string it got last, although a new run may have rewritten the
+    // file; it resolves the path before reading, so another spelling of it loads the file again.
+    const spelling = session.sent === tracePath ? [path.dirname(tracePath), '.', path.basename(tracePath)].join(path.sep) : tracePath;
     try {
-      session.child.stdin?.write(`${tracePath}\n`);
+      session.child.stdin?.write(`${spelling}\n`);
     } catch (error) {
       this.hooks.onFailure(session.configName, session.command, (error as Error).message);
       return false;
     }
+    session.sent = spelling;
     session.currentPath = tracePath;
     session.lastWriteAt = now;
     this.hooks.onShowing(session.configName, tracePath);
@@ -293,6 +300,7 @@ export class ViewerSessions {
       stderrHead: [],
       killTimer: null,
       pending: null,
+      sent: null,
       lastWriteAt: 0,
       flushTimer: null,
     };
@@ -362,6 +370,12 @@ export class ViewerSessions {
 
   closeAll(force = false): void {
     for (const configPath of [...this.sessions.keys()]) this.close(configPath, force);
+  }
+
+  /** Whether the configuration's viewer shows this trace, or is about to. */
+  isShowing(configPath: string, tracePath: string): boolean {
+    const session = this.sessions.get(configPath);
+    return session !== undefined && !session.closing && (session.pending ?? session.currentPath) === tracePath;
   }
 
   list(rootPath?: string): ViewerSessionInfo[] {

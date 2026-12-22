@@ -105,13 +105,20 @@ let invalidShowTraceWarned = false;
 /** Feature 008: one trace viewer process per configuration, started on the first trace to show. */
 const viewers = new ViewerSessions({
   onStarted: (name, pid, command) => reporter.log(`playwright: trace viewer ${name} started (pid ${pid}): ${command}`),
-  onShowing: (name, tracePath) => reporter.log(`playwright: trace viewer ${name} showing ${tracePath}`),
+  onShowing: (name, tracePath) => {
+    reporter.log(`playwright: trace viewer ${name} showing ${tracePath}`);
+    refreshLensRows();
+  },
   onDropped: (name, tracePath) => reporter.log(`playwright: trace viewer ${name} trace file disappeared before it could be shown: ${tracePath}`),
   onOutput: (name, line) => reporter.log(`playwright: trace viewer ${name}: ${line}`),
-  onExit: (name, code) => reporter.log(`playwright: trace viewer ${name} exited (code ${code})`),
+  onExit: (name, code) => {
+    reporter.log(`playwright: trace viewer ${name} exited (code ${code})`);
+    refreshLensRows();
+  },
   onClosed: (name) => reporter.log(`playwright: trace viewer ${name} closed`),
   onFailure: (name, command, detail) => {
     reporter.log(`playwright: trace viewer ${name} failed: ${detail}`);
+    refreshLensRows();
     reporter.showError(`Playwright could not start the trace viewer.\nCommand: ${command}\n${detail}`);
   },
 });
@@ -710,6 +717,16 @@ interface MenuPosition {
 }
 
 /**
+ * Whether "Show trace" has something to show for the test on this 1-based line: a trace of the
+ * last run that is not on screen already. A single-test run opens its trace by itself.
+ */
+function offersTrace(ctx: TestFileContext, line: number): boolean {
+  if (!tracePreference.enabled) return false;
+  const record = latestTraceFor(ctx.ws.traces?.records ?? [], ctx.file, line);
+  return record !== null && !viewers.isShowing(ctx.config.configPath, record.path);
+}
+
+/**
  * Every action that applies at a position, in three groups. `main` is the code action menu
  * itself: what is used all day, plus entries that end something in progress. Zed's menu is a flat
  * list of about twelve visible rows that it shares with the editor's tasks, and it has no
@@ -755,9 +772,9 @@ function menuAt({ uri, line, character }: MenuPosition): { main: CodeAction[]; m
   // Feature 006: the run log, opened through window/showDocument.
   if (ws?.lastRun && ws.outputFile && clientShowsDocuments) more.push(action('Playwright: Show last run output', COMMAND_SHOW_LAST_RUN_OUTPUT, [{ uri }]));
   // Features 008 and 009: the trace of the test at the cursor; a run with the browser shown records none, so nothing is offered for it.
-  if (tracePreference.enabled && ctx && ctx.ws.traces && ctx.ws.traces.records.length > 0) {
+  if (ctx) {
     const at = resolveTestLocation(ctx.config.tests.filter((t) => t.file === ctx.file), ctx.file, line + 1);
-    if (at.kind === 'test') options.push(action('Playwright: Show trace', COMMAND_SHOW_TRACE, [{ uri, line }]));
+    if (at.kind === 'test' && at.line !== null && offersTrace(ctx, at.line)) options.push(action('Playwright: Show trace', COMMAND_SHOW_TRACE, [{ uri, line }]));
   }
   if (owner) {
     // Feature 009: offered while the option is on or a server runs.
@@ -925,7 +942,7 @@ function optionLenses(uri: string, line0: number, range: CodeLens['range'], ctx:
     const watched = (ctx.ws.watches ?? []).some((w) => sameItem(w, item));
     lenses.push(lens(`[${watched ? 'x' : ' '}] watch`, COMMAND_TOGGLE_WATCH, { line: line0, scope: 'test' }));
   }
-  if (tracePreference.enabled && ctx.ws.traces && latestTraceFor(ctx.ws.traces.records, ctx.file, line0 + 1)) lenses.push(lens('Show trace', COMMAND_SHOW_TRACE, { line: line0 }));
+  if (offersTrace(ctx, line0 + 1)) lenses.push(lens('Show trace', COMMAND_SHOW_TRACE, { line: line0 }));
   const unfolded = item !== null && expandedOptions !== null && sameItem(item, expandedOptions);
   lenses.push(lens(unfolded ? '⚙ Options ▾' : '⚙ Options', COMMAND_TOGGLE_OPTIONS, { line: line0 }));
   if (!unfolded) return lenses;
@@ -1080,7 +1097,7 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
       outsideWarned = true;
       reporter.showWarning(`Playwright: the trace ${tracePath} is outside ${ws.rootPath}; the viewer cannot read it (set outputDir inside the workspace)`);
     }
-    const warning = showOutcomeWarning(viewers.show(config, ws.rootPath, tracePath), tracePath);
+    const warning = showOutcomeWarning(viewers.show(config, ws.rootPath, tracePath, true), tracePath);
     if (warning) {
       reporter.log(`playwright: trace viewer ${configName} trace file not found: ${tracePath}`);
       reporter.showWarning(warning);
