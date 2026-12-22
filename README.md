@@ -219,7 +219,9 @@ The **⚙ Options** lens next to the first **▶ Run** lens of a file opens the 
 one click. The list stays open and shows the new marks after every switch; close it with its
 **×** when you are done. Only one list is shown at a time.
 
-![The Options notification: show trace viewer, show browser, the chromium and mobile projects, and select all projects](docs/images/options-menu.jpg)
+![The Run test and Options lenses above the first test of a file](docs/images/options-lens.jpg)
+
+![The Options list: show trace viewer and show browser are off, the chromium and mobile projects are on](docs/images/options-menu.jpg)
 
 | Action                           | How                                                                                |
 | -------------------------------- | ---------------------------------------------------------------------------------- |
