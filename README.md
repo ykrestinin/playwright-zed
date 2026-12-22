@@ -215,21 +215,17 @@ notification with a button for each remaining entry: rarer actions (update snaps
 the last run's output, closing browsers) and the options (watching the test or the file, trace
 viewer, browser, projects, a test's trace, picking a locator). When only one rarer action applies, it is shown in the menu itself.
 
+![The lenses above a test: Run test, watch (on) and Options](docs/images/options-lens.jpg)
+
 Next to every **▶ Run test** and **▶ Run describe** stand the entries about that test: **watch**
-and, after a run with traces, **Show trace**. **⚙ Options** unfolds, in the same row, what
+and, while **trace** is on and the last run recorded one, **Show trace**. **⚙ Options** unfolds, in the same row, what
 counts for every test:
 
-```text
-▶ Run test | [ ] watch | ⚙ Options ▾ | [ ] watch file | [ ] trace | [ ] browser | [x] chromium | [ ] mobile | all projects | Pick locator
-```
+![The unfolded row: Run test, watch, Options, watch file, trace, browser, chromium, mobile, all projects, Pick locator](docs/images/options-row.jpg)
 
 The row stays open while you switch; click **⚙ Options** again to fold it. One row is open at
 a time. Zed does not wrap it, so in a narrow pane use **Playwright: Options…** in the menu,
 which opens the same options as a list; close that with its **×**.
-
-![The Run test and Options lenses above a test](docs/images/options-lens.jpg)
-
-![The Options list: show trace viewer and show browser are off, the chromium and mobile projects are on](docs/images/options-menu.jpg)
 
 | Action                           | How                                                                                |
 | -------------------------------- | ---------------------------------------------------------------------------------- |
