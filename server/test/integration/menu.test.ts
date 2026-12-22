@@ -48,6 +48,22 @@ describe('the code action menu', () => {
     expect((await client.status())[0].showBrowser.enabled).toBe(true);
   });
 
+  it('shows one Options list at a time, and a new one after it was closed', async () => {
+    await start(null); // the message stays open
+    await open('Playwright: Options…');
+    await open('Playwright: Options…');
+    await client.status();
+    expect(client.prompts()).toHaveLength(1);
+    await client.stop();
+
+    await start(null);
+    client.answers.push(null); // closed
+    await open('Playwright: Options…');
+    await client.status();
+    await open('Playwright: Options…');
+    await promptCount(2);
+  });
+
   it('ignores an outdated button and shows the current state instead', async () => {
     await start(null);
     client.answers.push('[x] mobile'); // as if mobile had been switched off meanwhile

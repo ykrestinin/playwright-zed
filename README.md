@@ -217,7 +217,7 @@ browser, projects). When only one rarer action applies, it is shown in the menu 
 
 The **⚙ Options** lens next to the first **▶ Run** lens of a file opens the same options in
 one click. The list stays open and shows the new marks after every switch; close it with its
-**×** when you are done.
+**×** when you are done. Only one list is shown at a time.
 
 ![The Options notification: show trace viewer, show browser, the chromium and mobile projects, and select all projects](docs/images/options-menu.jpg)
 

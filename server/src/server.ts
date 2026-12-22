@@ -4,6 +4,7 @@ import {
   CodeAction,
   CodeActionKind,
   CodeLens,
+  Command,
   createConnection,
   InitializeParams,
   InitializeResult,
@@ -785,26 +786,48 @@ connection.onCodeAction((params) => {
   return main;
 });
 
+/** Submenus on screen, by kind and configuration, with the position they were last opened from. */
+const openSubmenus = new Map<string, MenuPosition>();
+
 /**
  * Opens a submenu as a message with one button per entry and runs the chosen one. Built from the
  * state at this moment, so its check marks are right even when Zed shows a cached menu. "Options"
  * comes back with the new marks after every choice, until it is closed: several switches need no
- * second trip through the menu. Zed never answers a closed message, so the caller must not await
- * this.
+ * second trip through the menu.
+ *
+ * Only one of each kind is on screen: a server cannot take a message back, so while one is open,
+ * opening it again only moves its position. Zed answers null when the message is closed (its
+ * response channel is dropped with the notification), which makes room for the next one. The
+ * answer may take any time, so the caller must not await this.
  */
 async function openSubmenu(which: 'more' | 'options', position: MenuPosition): Promise<void> {
   const label = (entry: CodeAction) => entry.title.replace(/^Playwright: /, '');
   let entries = menuAt(position)[which];
   if (entries.length === 0) return notPlaywright(position.uri);
-  while (entries.length > 0) {
-    const choice = await reporter.ask(which === 'more' ? 'Playwright: more actions' : 'Playwright: options (close when done)', ...entries.map(label));
-    if (!choice) return;
-    // Looked up again: when the state changed under an open message, its button would do the opposite.
-    const chosen = menuAt(position)[which].find((entry) => label(entry) === choice)?.command;
-    if (chosen) await runCommand(chosen.command, which === 'options' ? [{ ...chosen.arguments?.[0], quiet: true }] : chosen.arguments);
-    if (which === 'more') return;
-    entries = menuAt(position)[which];
+  const key = `${which}:${configForDocument(position.uri)?.config.configPath ?? position.uri}`;
+  const alreadyOpen = openSubmenus.has(key);
+  openSubmenus.set(key, position);
+  if (alreadyOpen) return;
+  let action: Command | undefined;
+  try {
+    while (entries.length > 0) {
+      const choice = await reporter.ask(which === 'more' ? 'Playwright: more actions' : 'Playwright: options (close when done)', ...entries.map(label));
+      if (!choice) return;
+      const at = openSubmenus.get(key) ?? position;
+      // Looked up again: when the state changed under an open message, its button would do the opposite.
+      const chosen = menuAt(at)[which].find((entry) => label(entry) === choice)?.command;
+      if (chosen && which === 'more') {
+        action = chosen;
+        break;
+      }
+      if (chosen) await runCommand(chosen.command, [{ ...chosen.arguments?.[0], quiet: true }]);
+      entries = menuAt(at)[which];
+    }
+  } finally {
+    openSubmenus.delete(key);
   }
+  // After the message is off the screen: the action may be a long run.
+  if (action) await runCommand(action.command, action.arguments);
 }
 
 // Every discovered test as a workspace symbol, for the editor's project symbol search.
