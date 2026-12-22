@@ -36,6 +36,8 @@ The extension is developed with AI assistance (GitHub Spec Kit driven by Claude 
 every change is reviewed and verified by the maintainer. Details are in
 [Built with AI assistance](#built-with-ai-assistance) at the end of this document.
 
+![Zed with a Playwright spec file: Run test and Run describe lenses above the tests, step durations at the ends of the lines and a notification with the result of the run](docs/images/lenses-and-results.jpg)
+
 Contents: [Requirements](#requirements), [Install](#install), [What it does](#what-it-does),
 [Settings](#settings), [Usage](#usage),
 [Limitations and differences from the VS Code extension](#limitations-and-differences-from-the-vs-code-extension),
@@ -51,22 +53,14 @@ Contents: [Requirements](#requirements), [Install](#install), [What it does](#wh
 
 ## Install
 
-**From the Zed extension registry.** Open `zed: extensions` and search for
-**Playwright Debugger**. The listing is under review in the Zed extension registry
-([zed-industries/extensions#8709](https://github.com/zed-industries/extensions/pull/8709)).
-Until the review completes, install from source. If you have **Playwright Runner** or an
-earlier **Playwright Debugger** (0.1, debugger only) installed, uninstall it first: two
-Playwright language servers would serve the same files, and two debug locators would offer
-every Debug entry twice.
-
-**From source**, for the unreleased version or while the registry listing is under review:
+The extension is not in the Zed extension registry yet, so install it from source:
 
 1. `rustup target add wasm32-wasip2`
 2. `cd server && npm install && npm run build`
 3. In Zed, run `zed: install dev extension` and pick this repository's root.
-   If you installed a dev extension before 0.4.0, it is listed as "Playwright for Zed" with
-   the id `playwright`; uninstall it in `zed: extensions` first, otherwise two Playwright
-   language servers start on the same files.
+   If you have Playwright Runner, the project this one is based on, installed as a dev
+   extension, uninstall it first; otherwise two Playwright language servers serve the same
+   files.
 
    Files that are already open when the extension is installed are picked up without
    closing and reopening them (verified on Zed 1.24.2). One exception: after an **update, a
@@ -214,6 +208,8 @@ workspace folder.
 
 ### Actions
 
+![The code action menu on a test line: run, update snapshots, watch, re-run failed, show trace viewer, show browser, pick locator and the project toggles](docs/images/actions-menu.jpg)
+
 | Action                           | How                                                                                |
 | -------------------------------- | ---------------------------------------------------------------------------------- |
 | Run the test under the cursor    | `ctrl-.` then **Playwright: Run test at cursor**, or click the **▶ Run test** lens |
@@ -251,6 +247,9 @@ Notes:
 - **Hover** over a test's title line shows its latest result: per project the outcome,
   duration, retries and the first line of the error. A result stays until a later run
   covers that test, or until the file is edited (its lines may have moved).
+
+  ![Hover over a test title: Playwright last run at 12:24:32, failed, chromium, 2ms, with the first line of the error](docs/images/hover-result.jpg)
+
 - **Project symbols** (`cmd-t`) list every discovered test as `describe › test`, with
   `Playwright · <file>` next to it, so you can jump to a test by typing part of its title or
   file name. A test that runs in several projects is listed once.
@@ -264,6 +263,9 @@ Notes:
   it starts if needed and shows a blank page when no test has run in it yet) in Playwright's
   inspect mode. Click an element: the notification shows its locator, and **Insert at
   cursor** puts it where you opened the menu. **Playwright: Cancel pick locator** stops it.
+
+  ![Pick locator in the browser: the Order button is highlighted and a tooltip shows its locator, getByRole('button', { name: 'Order' })](docs/images/pick-locator.jpg)
+
 - **Highlight locator** outlines in that browser the elements the locator on the cursor's
   line matches (the chain from `getBy…` or `locator(…)` up to the action, such as
   `getByRole('row').filter({ hasText: 'x' }).first()`). It is offered while the browser is
@@ -327,6 +329,8 @@ caching note under [Actions](#actions)).
 
 ### Step labels and run output
 
+![A spec file after a run: every step line ends with its duration in milliseconds](docs/images/step-durations.jpg)
+
 - While a test runs, the executing step carries a `⌛ waiting…` label at the end of its
   line; afterwards every step line shows its duration. Step labels follow the file: an edit
   removes the durations of that file (their lines may have moved), the next run removes all
@@ -340,6 +344,8 @@ caching note under [Actions](#actions)).
   `tests/foo.spec.ts:12:7` reference and use `editor: open selected filename` to jump there.
 
 ### Trace viewer
+
+![The Playwright trace viewer in front of Zed with the trace of the test that just ran](docs/images/trace-viewer.jpg)
 
 Like the VS Code extension's **Show trace viewer** checkbox, **Playwright: [ ] Show trace
 viewer** (in the `ctrl-.` menu of any file that belongs to a Playwright configuration) makes
@@ -368,6 +374,8 @@ folder or team default is the `showTrace` key of the settings block in
 [Settings](#settings) and applies until you toggle the option yourself.
 
 ### Show browser and close all browsers
+
+![A Chromium window in front of Zed with the page of the test that just ran; it stays open after the run](docs/images/show-browser.jpg)
 
 Like the VS Code extension's **Show browser** checkbox, **Playwright: [ ] Show browser** (in
 the `ctrl-.` menu of any file that belongs to a Playwright configuration) makes every run
@@ -697,7 +705,7 @@ After a Rust change run `zed: install dev extension` again, then
    `tests/passing.spec.ts`. Expect `▶ Run test` above each test and `▶ Run describe` above
    each group. Click the lightning bolt in the status bar, or run
    `dev: open language server logs`, pick **Playwright**: the log shows
-   `discovered 16 test(s)`.
+   `discovered 20 test(s)`.
 6. Run checks (`ctrl-.` opens the actions):
 
    | Check              | Steps                                                                                  | Expected                                                                                          |
@@ -712,6 +720,10 @@ After a Rust change run `zed: install dev extension` again, then
    | Re-run             | in `playwright.config.ts`, **Re-run last**                                             | previous selection runs again                                                                     |
    | Cancel             | start two runs back to back                                                            | "cancelled" warning, then the second result                                                       |
    | Unsaved            | edit without saving, run                                                               | "unsaved changes" warning, saved file runs                                                        |
+   | Update snapshots   | in `tests/helpers/shop.ts` change a product and save; run `product list matches the snapshot`; then **Update snapshots of test at cursor** | fails, then passes; `products.txt` holds the new name (undo both files afterwards)                |
+   | Watch              | in `playground.spec.ts`, **Watch file**, then save `tests/helpers/shop.ts`             | the three playground tests run again                                                              |
+   | Pick locator       | **Show browser** on, run `orders with a name`, then **Pick locator** and click **Order** in the browser | notification with `getByRole('button', { name: 'Order' })`; **Insert at cursor** inserts it       |
+   | Highlight locator  | after that run, cursor on the `getByLabel('Name')` line, **Highlight locator …**       | the Name field is outlined in the browser                                                         |
    | Trust remembered   | restart Zed, open the fixture                                                          | no question; lenses appear; the log shows `Zed trusts <path>; test discovery enabled without asking` |
    | Declined discovery | Zed before 0.218: restart Zed, open the fixture, click **Not now**                     | no lenses; `ctrl-.` offers only **Playwright: Enable test discovery**; using it brings the lenses |
    | No Playwright      | open a folder with a `.ts` file and no Playwright                                      | no question, no lenses, no actions, no warnings                                                   |
