@@ -73,12 +73,12 @@ describe('the code action menu', () => {
     expect(shown()[1]).toEqual(shown()[0]);
   });
 
-  it('offers Options next to every test, about that test', async () => {
+  it('offers Options next to every test and describe, about that one', async () => {
     await start(null);
     const lenses = await client.allCodeLenses(PASSING);
     const lines = (title: string) => lenses.filter((l: any) => l.command.title === title).map((l: any) => l.range.start.line);
     expect(lines('⚙ Options').length).toBeGreaterThan(1);
-    expect(lines('⚙ Options')).toEqual(lines('▶ Run test'));
+    expect(lines('⚙ Options').sort((a, b) => a - b)).toEqual([...lines('▶ Run test'), ...lines('▶ Run describe')].sort((a, b) => a - b));
 
     await client.menu(PASSING, ADDS + 1, 2); // the editor reports the cursor
     const [first, second] = lenses.filter((l: any) => l.command.title === '⚙ Options');
@@ -96,6 +96,18 @@ describe('the code action menu', () => {
     await client.status();
     expect(client.showMessages()).toEqual(['Playwright: Options is already open for another place; close it first']);
     expect(client.prompts()).toHaveLength(1);
+  });
+
+  it('watches a whole describe from its Options', async () => {
+    await start(null);
+    const lenses = await client.allCodeLenses(PASSING);
+    const line = lenses.find((l: any) => l.command.title === '▶ Run describe').range.start.line;
+    const lens = lenses.find((l: any) => l.command.title === '⚙ Options' && l.range.start.line === line);
+    client.answers.push('[ ] Watch describe "math"');
+    await client.execute(lens.command.command, lens.command.arguments);
+    await promptCount(2);
+    expect(client.prompts()[0].message).toBe('Playwright: options for all tests; only Watch describe "…" is for this describe');
+    expect(shown()[1]).toContain('[x] Watch describe "math"');
   });
 
   it('switches watching from Options without a message', async () => {

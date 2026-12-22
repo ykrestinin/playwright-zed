@@ -37,6 +37,14 @@ describe('resolveTargets', () => {
     expect(targets).toEqual([{ file: '/w/tests/a.spec.ts', line: 9 }]);
     expect(missing).toEqual([test('/w/tests/a.spec.ts', ['renamed'])]);
   });
+  it('finds a watched describe at its current line, nested or not', () => {
+    const nested = { ...t('/w/tests/c.spec.ts', 12, ['shop', 'cart', 'adds']), describeLines: [5, 10] };
+    const shop = { ...config, tests: [...config.tests, nested] } as PlaywrightConfig;
+    const group = (titlePath: string[]): WatchItem => ({ ...test('/w/tests/c.spec.ts', titlePath), group: true });
+    expect(resolveTargets([group(['shop']), group(['shop', 'cart'])], shop).targets.map((x) => x.line)).toEqual([5, 10]);
+    // a test's own title is not a describe
+    expect(resolveTargets([group(['shop', 'cart', 'adds'])], shop).missing).toHaveLength(1);
+  });
   it('lets a watched file cover its watched tests', () => {
     expect(resolveTargets([test('/w/tests/b.spec.ts', ['logs in']), whole('/w/tests/b.spec.ts')], config).targets).toEqual([{ file: '/w/tests/b.spec.ts' }]);
   });

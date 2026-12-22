@@ -739,7 +739,7 @@ function menuAt({ uri, line, character, insertAt }: MenuPosition): { main: CodeA
     const mark = (item: WatchItem | null) => (item && watches.some((w) => sameItem(w, item)) ? 'x' : ' ');
     const testItem = watchItemAt(ctx.config, ctx.file, line, 'test');
     // Named, not "at cursor": the list stays open while the cursor moves on.
-    if (testItem?.titlePath) options.push(action(`Playwright: [${mark(testItem)}] Watch "${shorten(testItem.titlePath.at(-1) ?? '')}"`, COMMAND_TOGGLE_WATCH, [{ uri, line, scope: 'test' }]));
+    if (testItem?.titlePath) options.push(action(`Playwright: [${mark(testItem)}] Watch ${testItem.group ? 'describe ' : ''}"${shorten(testItem.titlePath.at(-1) ?? '')}"`, COMMAND_TOGGLE_WATCH, [{ uri, line, scope: 'test' }]));
     options.push(action(`Playwright: [${mark(watchItemAt(ctx.config, ctx.file, line, 'file'))}] Watch file`, COMMAND_TOGGLE_WATCH, [{ uri, line, scope: 'file' }]));
   }
   if (ws?.watches && ws.watches.length > 0) main.push(action(`Playwright: Stop watching (${ws.watches.length})`, COMMAND_STOP_WATCHING, [{ uri }]));
@@ -845,7 +845,8 @@ async function openSubmenu(which: 'more' | 'options', position: MenuPosition): P
   try {
     while (entries.length > 0) {
       // The list opens from one test, but only "Watch" is about it; the switches count for every run.
-      const scope = entries.some((entry) => /\] Watch "/.test(entry.title)) ? 'Playwright: options for all tests; only Watch "…" is for this test' : 'Playwright: options for all tests';
+      const own = entries.some((entry) => /\] Watch "/.test(entry.title)) ? 'Watch "…" is for this test' : entries.some((entry) => /\] Watch describe "/.test(entry.title)) ? 'Watch describe "…" is for this describe' : null;
+      const scope = `Playwright: options for all tests${own ? `; only ${own}` : ''}`;
       const choice = await reporter.ask(which === 'more' ? 'Playwright: more actions' : scope, ...entries.map(label));
       if (!choice) return;
       // Looked up again: when the state changed under an open message, its button would do the opposite.
@@ -896,10 +897,9 @@ connection.onCodeLens((params) => {
     range: { start: { line: line - 1, character: 0 }, end: { line: line - 1, character: 0 } },
     command: { title, command: COMMAND_RUN_AT_CURSOR, arguments: [{ uri, line: line - 1 }] },
   });
-  for (const line of describeLines) lenses.push(lens(line, '▶ Run describe'));
-  for (const line of testLines) {
-    const run = lens(line, '▶ Run test');
-    // The options of this test, one click away.
+  for (const [line, title] of [...[...describeLines].map((l) => [l, '▶ Run describe'] as const), ...[...testLines].map((l) => [l, '▶ Run test'] as const)]) {
+    const run = lens(line, title);
+    // The options of this test or describe, one click away.
     lenses.push(run, { range: run.range, command: { title: '⚙ Options', command: COMMAND_SHOW_OPTIONS, arguments: [{ uri, line: line - 1, character: 0, lens: true }] } });
   }
   lenses.sort((a, b) => a.range.start.line - b.range.start.line);
@@ -1140,10 +1140,14 @@ async function runAtCursor(uri: string, line0: number): Promise<void> {
 const WATCH_DEBOUNCE_MS = 300;
 const watchTimers = new Map<Workspace, { timer: NodeJS.Timeout; files: Set<string> }>();
 
-/** The watch item for the test at the cursor (scope `test`, null outside a test) or for the file. */
+/** The watch item for the test or describe at the cursor (scope `test`, null outside both) or for the file. */
 function watchItemAt(config: PlaywrightConfig, file: string, line0: number, scope: 'test' | 'file'): WatchItem | null {
   if (scope === 'file') return { configPath: config.configPath, file, titlePath: null };
   const location = resolveTestLocation(selectedTests(config, file), file, line0 + 1);
+  if (location.kind === 'describe') {
+    const inside = selectedTests(config, file).find((t) => t.describeLines.includes(location.line as number));
+    return inside ? { configPath: config.configPath, file, titlePath: inside.titlePath.slice(0, inside.describeLines.indexOf(location.line as number) + 1), group: true } : null;
+  }
   if (location.kind !== 'test') return null;
   const test = config.tests.find((t) => t.file === file && t.line === location.line);
   return test ? { configPath: config.configPath, file, titlePath: test.titlePath } : null;
@@ -1156,7 +1160,7 @@ async function toggleWatchCommand(uri: string, line0: number, scope: 'test' | 'f
   if (!ctx) return notPlaywright(uri);
   const item = watchItemAt(ctx.config, ctx.file, line0, scope);
   if (!item) {
-    reporter.showWarning('Playwright: no test at the cursor to watch');
+    reporter.showWarning('Playwright: no test or describe at the cursor to watch');
     return;
   }
   const watches = (ctx.ws.watches ??= []);

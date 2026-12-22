@@ -215,9 +215,9 @@ notification with a button for each remaining entry: rarer actions (update snaps
 the last run's output, closing browsers) and the options (watching the test or the file, trace
 viewer, browser, projects, a test's trace, picking a locator). When only one rarer action applies, it is shown in the menu itself.
 
-The **⚙ Options** lens next to every **▶ Run test** opens the same options in one click. The
+The **⚙ Options** lens next to every **▶ Run test** and **▶ Run describe** opens the same options in one click. The
 switches count for every test, whichever lens you open them from; only **Watch "…"** is about
-the one test it names. The list stays open and shows the new marks after every switch; close
+the one test or describe it names. The list stays open and shows the new marks after every switch; close
 it with its **×** when you are done. **Pick locator** inserts where your cursor was before the
 click. Only one list is shown at a time.
 
@@ -235,7 +235,7 @@ click. Only one list is shown at a time.
 | Update snapshots                 | `ctrl-.` in a test, describe or file, **More…**, **Update snapshots …**            |
 | See a test's last result         | hover over the test's title line after a run                                       |
 | Jump to a test by its title      | `cmd-t` (`project symbols: toggle`), type part of the title                        |
-| Re-run tests on every save       | **⚙ Options** at the test, **[ ] Watch "<test>"** or **[ ] Watch file**               |
+| Re-run tests on every save       | **⚙ Options** at a test or describe, **[ ] Watch "…"** or **[ ] Watch file**          |
 | Pick a locator in the browser    | **⚙ Options**, **Pick locator**, click an element in the browser                    |
 | Highlight a locator              | `ctrl-.` on a line with `getBy…`/`locator(…)` while a browser is open               |
 | Enable discovery after "Not now" | `ctrl-.` in any file of that folder, **Playwright: Enable test discovery**         |
@@ -268,7 +268,7 @@ Notes:
 - **Project symbols** (`cmd-t`) list every discovered test as `describe › test`, with
   `Playwright · <file>` next to it, so you can jump to a test by typing part of its title or
   file name. A test that runs in several projects is listed once.
-- **Watch** keeps a test or a file on a watch list for the session. Saving a watched test
+- **Watch** keeps a test, a describe or a file on a watch list for the session. Saving a watched test
   file re-runs what is watched in it; saving any other file under the configuration's
   folder (a helper, a page object, the application) re-runs everything watched. A watched
   test is found by its title, so it is still run after its line moves; a renamed test drops
