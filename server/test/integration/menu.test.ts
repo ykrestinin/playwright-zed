@@ -73,41 +73,13 @@ describe('the code action menu', () => {
     expect(shown()[1]).toEqual(shown()[0]);
   });
 
-  it('offers Options next to every test and describe, about that one', async () => {
+  it('shows one Options window at a time and says so for another place', async () => {
     await start(null);
-    const lenses = await client.allCodeLenses(PASSING);
-    const lines = (title: string) => lenses.filter((l: any) => l.command.title === title).map((l: any) => l.range.start.line);
-    expect(lines('⚙ Options').length).toBeGreaterThan(1);
-    expect(lines('⚙ Options').sort((a, b) => a - b)).toEqual([...lines('▶ Run test'), ...lines('▶ Run describe')].sort((a, b) => a - b));
-
-    await client.menu(PASSING, ADDS + 1, 2); // the editor reports the cursor
-    const [first, second] = lenses.filter((l: any) => l.command.title === '⚙ Options');
-    await client.execute(second.command.command, second.command.arguments);
-    await promptCount(1);
-    const watched = shown()[0].find((t: string) => t.includes('Watch "'));
-    expect(watched).toBeDefined();
-    expect(watched).not.toBe(WATCH[0]);
-    expect(client.prompts()[0].message).toBe('Playwright: options for all tests; only Watch "…" is for this test');
-
-    // One list at a time: another test's button says why nothing opens, the same one stays quiet.
-    await client.execute(second.command.command, second.command.arguments);
-    expect(client.showMessages()).toEqual([]);
-    await client.execute(first.command.command, first.command.arguments);
+    await client.execute('playwright.showOptions', [{ uri: uriOf(PASSING), line: ADDS, character: 0 }]);
+    await client.execute('playwright.showOptions', [{ uri: uriOf(PASSING), line: ADDS + 20, character: 0 }]);
     await client.status();
     expect(client.showMessages()).toEqual(['Playwright: Options is already open for another place; close it first']);
     expect(client.prompts()).toHaveLength(1);
-  });
-
-  it('watches a whole describe from its Options', async () => {
-    await start(null);
-    const lenses = await client.allCodeLenses(PASSING);
-    const line = lenses.find((l: any) => l.command.title === '▶ Run describe').range.start.line;
-    const lens = lenses.find((l: any) => l.command.title === '⚙ Options' && l.range.start.line === line);
-    client.answers.push('[ ] Watch describe "math"');
-    await client.execute(lens.command.command, lens.command.arguments);
-    await promptCount(2);
-    expect(client.prompts()[0].message).toBe('Playwright: options for all tests; only Watch describe "…" is for this describe');
-    expect(shown()[1]).toContain('[x] Watch describe "math"');
   });
 
   it('switches watching from Options without a message', async () => {
@@ -124,5 +96,52 @@ describe('the code action menu', () => {
     await start(null);
     await client.execute('playwright.showOptions', [{ uri: uriOf('/nowhere/x.spec.ts') }]);
     expect(client.prompts()).toEqual([]);
+  });
+});
+
+describe('options in the lens row', () => {
+  /** Lens titles per line, as Zed shows them in one row. */
+  const rows = async () => {
+    const byLine = new Map<number, any[]>();
+    for (const l of await client.allCodeLenses(PASSING)) byLine.set(l.range.start.line, [...(byLine.get(l.range.start.line) ?? []), l]);
+    return byLine;
+  };
+  const row = async (line: number) => ((await rows()).get(line) ?? []).map((l) => l.command.title);
+  const click = async (line: number, title: string) => {
+    const lens = ((await rows()).get(line) ?? []).find((l) => l.command.title === title);
+    expect(lens, `${title} on line ${line}`).toBeDefined();
+    await client.execute(lens.command.command, lens.command.arguments);
+  };
+  const DESCRIBE = 12;
+
+  it('unfolds under every test and describe, one at a time, without a window', async () => {
+    await start(null);
+    for (const [, lenses] of await rows()) expect(lenses.map((l) => l.command.title)).toEqual([expect.stringMatching(/^▶ Run (test|describe)$/), '⚙ Options']);
+
+    client.clear();
+    await click(ADDS, '⚙ Options');
+    await client.waitFor('workspace/codeLens/refresh');
+    expect(await row(ADDS)).toEqual(['▶ Run test', '⚙ Options ▾', '[ ] watch', '[ ] watch file', '[ ] trace', '[ ] browser', '[x] chromium', '[ ] mobile', 'all projects', 'Pick locator']);
+
+    await click(DESCRIBE, '⚙ Options');
+    expect(await row(ADDS)).toEqual(['▶ Run test', '⚙ Options']);
+    expect((await row(DESCRIBE)).slice(0, 3)).toEqual(['▶ Run describe', '⚙ Options ▾', '[ ] watch']);
+
+    await click(DESCRIBE, '⚙ Options ▾');
+    expect(await row(DESCRIBE)).toEqual(['▶ Run describe', '⚙ Options']);
+    expect(client.prompts()).toEqual([]);
+  });
+
+  it('switches in place: new marks, still unfolded, no message', async () => {
+    await start(null);
+    await click(DESCRIBE, '⚙ Options');
+    for (const title of ['[ ] watch', '[ ] browser', '[ ] mobile']) {
+      client.clear();
+      await click(DESCRIBE, title);
+      await client.waitFor('workspace/codeLens/refresh');
+      expect(client.showMessages()).toEqual([]);
+    }
+    expect(await row(DESCRIBE)).toEqual(['▶ Run describe', '⚙ Options ▾', '[x] watch', '[ ] watch file', '[ ] trace', '[x] browser', '[x] chromium', '[x] mobile', 'Pick locator']);
+    expect(await menuTitles(PASSING, ADDS)).toContain('Playwright: Stop watching (1)');
   });
 });

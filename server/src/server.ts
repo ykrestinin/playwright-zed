@@ -38,6 +38,7 @@ import {
   COMMAND_HIDE_HIGHLIGHT,
   COMMAND_SHOW_MORE,
   COMMAND_SHOW_OPTIONS,
+  COMMAND_TOGGLE_OPTIONS,
   countSelectedTests,
   describeTarget,
   failedTargets,
@@ -706,8 +707,6 @@ interface MenuPosition {
   uri: string;
   line: number;
   character: number;
-  /** Where a picked locator goes, when that is not this position (an Options lens). */
-  insertAt?: { line: number; character: number };
 }
 
 /**
@@ -717,7 +716,7 @@ interface MenuPosition {
  * submenus, so the rarer actions (`more`) and the toggles (`options`) sit behind one entry each
  * and open as a message with buttons.
  */
-function menuAt({ uri, line, character, insertAt }: MenuPosition): { main: CodeAction[]; more: CodeAction[]; options: CodeAction[] } {
+function menuAt({ uri, line, character }: MenuPosition): { main: CodeAction[]; more: CodeAction[]; options: CodeAction[] } {
   const main: CodeAction[] = [];
   const more: CodeAction[] = [];
   const options: CodeAction[] = [];
@@ -776,20 +775,20 @@ function menuAt({ uri, line, character, insertAt }: MenuPosition): { main: CodeA
       }
     }
     if (picks.has(owner.config.configPath)) options.push(action('Playwright: Cancel pick locator', COMMAND_CANCEL_PICK_LOCATOR, [{ uri }]));
-    else options.push(action('Playwright: Pick locator', COMMAND_PICK_LOCATOR, [{ uri, ...(insertAt ?? { line, character }) }]));
+    else options.push(action('Playwright: Pick locator', COMMAND_PICK_LOCATOR, [{ uri, line, character }]));
   }
   return { main, more, options };
 }
 
 /** The last cursor position per document, as far as the editor tells it. */
 const cursors = new Map<string, MenuPosition>();
-/** The latest click on an Options lens: it moves the cursor to the lens, which is no place for a picked locator. */
+/** The latest click on a lens: it moves the cursor to the lens, which is no place for a picked locator. */
 let lensClick: { uri: string; line: number; at: number } | null = null;
 const LENS_CURSOR_MS = 2000;
 
 /**
  * LSP has no cursor event, but Zed asks for code actions 250 ms after every cursor move, so each
- * request tells where the cursor is. The one caused by a click on an Options lens is ignored.
+ * request tells where the cursor is. The one caused by a click on a lens is ignored.
  */
 function reportCursor(position: MenuPosition): void {
   const click = lensClick;
@@ -882,6 +881,59 @@ connection.onHover((params) => {
   return { contents: { kind: 'markdown', value: formatHover(records) } };
 });
 
+/**
+ * The test or describe whose options are unfolded in its lens row; one at a time, so unfolding
+ * another folds this one. A lens row is the one place a server can change after showing it:
+ * Zed has no way to close or replace a message.
+ */
+let expandedOptions: WatchItem | null = null;
+
+function toggleOptionsCommand(uri: string, line0: number): void {
+  const gated = gatedWorkspace(uri);
+  if (gated) return refuseNotEnabled(gated);
+  const { ctx } = testFileContext(uri);
+  if (!ctx) return notPlaywright(uri);
+  const item = watchItemAt(ctx.config, ctx.file, line0, 'test');
+  const folds = item && expandedOptions && sameItem(item, expandedOptions);
+  expandedOptions = folds ? null : item;
+  if (!expandedOptions) void reporter.refreshCodeLenses(); // otherwise `refreshExpandedOptions` does it
+}
+
+/** Shows the new marks and entries in the unfolded row after anything that may have changed them. */
+function refreshExpandedOptions(): void {
+  if (expandedOptions) void reporter.refreshCodeLenses();
+}
+
+/** Zed does not wrap a lens row, so the entries are shorter here than in the menu. */
+const LENS_LABELS: [RegExp, string][] = [
+  [/^Playwright: /, ''],
+  [/\] Watch (describe )?".*"$/, '] watch'],
+  [/\] Watch file$/, '] watch file'],
+  [/\] Show trace viewer$/, '] trace'],
+  [/\] Show browser$/, '] browser'],
+  [/^Select all projects$/, 'all projects'],
+];
+
+/** "Options" and, when unfolded, one lens per option of the test or describe on this line. */
+function optionLenses(uri: string, line0: number, range: CodeLens['range'], ctx: { config: PlaywrightConfig; file: string }): CodeLens[] {
+  const item = watchItemAt(ctx.config, ctx.file, line0, 'test');
+  const unfolded = item !== null && expandedOptions !== null && sameItem(item, expandedOptions);
+  const toggle: CodeLens = { range, command: { title: unfolded ? '⚙ Options ▾' : '⚙ Options', command: COMMAND_TOGGLE_OPTIONS, arguments: [{ uri, line: line0, lensLine: line0 }] } };
+  if (!unfolded) return [toggle];
+  const entries = menuAt({ uri, line: line0, character: 0 }).options.flatMap(({ title, command }) => (command ? [{ title, command }] : []));
+  return [
+    toggle,
+    ...entries.map(({ title, command }) => ({
+      range,
+      command: {
+        title: LENS_LABELS.reduce((text, [pattern, short]) => text.replace(pattern, short), title),
+        command: command.command,
+        arguments: [{ ...command.arguments?.[0], quiet: true, lensLine: line0 }],
+      },
+    })),
+  ];
+}
+
 connection.onCodeLens((params) => {
   const uri = params.textDocument.uri;
   const { ctx } = testFileContext(uri);
@@ -895,12 +947,11 @@ connection.onCodeLens((params) => {
   }
   const lens = (line: number, title: string): CodeLens => ({
     range: { start: { line: line - 1, character: 0 }, end: { line: line - 1, character: 0 } },
-    command: { title, command: COMMAND_RUN_AT_CURSOR, arguments: [{ uri, line: line - 1 }] },
+    command: { title, command: COMMAND_RUN_AT_CURSOR, arguments: [{ uri, line: line - 1, lensLine: line - 1 }] },
   });
   for (const [line, title] of [...[...describeLines].map((l) => [l, '▶ Run describe'] as const), ...[...testLines].map((l) => [l, '▶ Run test'] as const)]) {
     const run = lens(line, title);
-    // The options of this test or describe, one click away.
-    lenses.push(run, { range: run.range, command: { title: '⚙ Options', command: COMMAND_SHOW_OPTIONS, arguments: [{ uri, line: line - 1, character: 0, lens: true }] } });
+    lenses.push(run, ...optionLenses(uri, line - 1, run.range, ctx));
   }
   lenses.sort((a, b) => a.range.start.line - b.range.start.line);
   return lenses;
@@ -1220,6 +1271,7 @@ async function runWatched(ws: Workspace, savedFiles: Set<string>): Promise<void>
     reporter.log(`playwright: watch run for ${[...savedFiles].map((f) => path.relative(ws.rootPath, f)).join(', ')}`);
     await startRun(ws, locationForTargets(targets), config, 'watch');
   }
+  refreshExpandedOptions();
 }
 
 // ---------------------------------------------------------------------------
@@ -1270,6 +1322,12 @@ async function pickLocatorCommand(uri: string, line: number, character: number):
   reporter.showInfo('Playwright: click an element in the browser to pick its locator');
 }
 
+/** Where a picked locator goes: the cursor as it is now, so it can still be placed after picking. */
+function insertPosition(pick: { uri: string; line: number; character: number }): MenuPosition {
+  const { line, character } = cursors.get(pick.uri) ?? pick;
+  return { uri: pick.uri, line, character };
+}
+
 async function finishPick(config: PlaywrightConfig, locator: string): Promise<void> {
   const pick = picks.get(config.configPath);
   if (!pick) return;
@@ -1277,10 +1335,12 @@ async function finishPick(config: PlaywrightConfig, locator: string): Promise<vo
   await pick.client.setMode('none').catch(() => undefined);
   pick.client.close();
   reporter.log(`playwright: picked locator ${locator}`);
+  refreshExpandedOptions();
   // Zed renders messages as Markdown and turns plain quotes into typographic ones; a code span keeps the locator as it is.
   const choice = await reporter.ask(`Playwright: picked \`${locator}\``, 'Insert at cursor');
   if (choice !== 'Insert at cursor') return;
-  const inserted = await reporter.insertText(pick.uri, pick.line, pick.character, locator);
+  const { line, character } = insertPosition(pick);
+  const inserted = await reporter.insertText(pick.uri, line, character, locator);
   if (!inserted) reporter.showWarning(`Playwright: could not insert the locator; it is \`${locator}\``);
 }
 
@@ -1556,7 +1616,8 @@ async function selectAllProjectsCommand(uri: string, quiet = false): Promise<voi
 }
 
 async function runCommand(command: string, args: unknown[] | undefined): Promise<void> {
-  const arg = (args?.[0] ?? {}) as { uri?: string; line?: number; character?: number; project?: string; scope?: string; locator?: string; quiet?: boolean; lens?: boolean };
+  const arg = (args?.[0] ?? {}) as { uri?: string; line?: number; character?: number; project?: string; scope?: string; locator?: string; quiet?: boolean; lensLine?: number };
+  if (typeof arg.uri === 'string' && typeof arg.lensLine === 'number') lensClick = { uri: arg.uri, line: arg.lensLine, at: Date.now() };
   try {
     switch (command) {
       case COMMAND_RUN_AT_CURSOR:
@@ -1580,6 +1641,10 @@ async function runCommand(command: string, args: unknown[] | undefined): Promise
       case COMMAND_STOP_WATCHING:
         stopWatchingCommand(arg.uri);
         break;
+      case COMMAND_TOGGLE_OPTIONS:
+        if (typeof arg.uri === 'string' && typeof arg.line === 'number') toggleOptionsCommand(arg.uri, arg.line);
+        else reporter.showError('Playwright: options need a document and a line');
+        break;
       case COMMAND_SHOW_MORE:
       case COMMAND_SHOW_OPTIONS: {
         if (typeof arg.uri !== 'string') {
@@ -1590,10 +1655,6 @@ async function runCommand(command: string, args: unknown[] | undefined): Promise
         if (gated) refuseNotEnabled(gated);
         else {
           const position: MenuPosition = { uri: arg.uri, line: arg.line ?? 0, character: arg.character ?? 0 };
-          if (arg.lens) {
-            position.insertAt = cursors.get(position.uri);
-            lensClick = { uri: position.uri, line: position.line, at: Date.now() };
-          }
           void openSubmenu(command === COMMAND_SHOW_MORE ? 'more' : 'options', position);
         }
         break;
@@ -1656,6 +1717,7 @@ async function runCommand(command: string, args: unknown[] | undefined): Promise
   } catch (error) {
     reporter.showError(`Playwright command ${command} failed: ${(error as Error).message}`);
   }
+  refreshExpandedOptions();
 }
 
 connection.onExecuteCommand(async (params) => {
@@ -1687,7 +1749,7 @@ connection.onRequest(STATUS_REQUEST, () =>
     traceViewers: viewers.list(ws.rootPath).map(({ configPath, pid, currentPath, startedAt }) => ({ configPath, pid, currentPath, startedAt })),
     showBrowser: { enabled: browserPreference.enabled, source: browserPreference.source },
     browserServers: browsers.list(ws.rootPath).map(({ configPath, pid, wsEndpoint, startedAt, state }) => ({ configPath, pid, wsEndpoint, startedAt, state })),
-    picks: ws.configs.flatMap((c) => picks.get(c.configPath) ?? []).map(({ uri, line, character }) => ({ uri, line, character })),
+    picks: ws.configs.flatMap((c) => picks.get(c.configPath) ?? []).map(insertPosition),
     marks: {
       runId: ws.marks.runId,
       active: Array.from(ws.marks.active, ([file, lines]) => Array.from(lines, ([line, count]) => ({ file, line, count }))).flat(),

@@ -24,6 +24,7 @@ export const COMMAND_HIGHLIGHT_LOCATOR = 'playwright.highlightLocator';
 export const COMMAND_HIDE_HIGHLIGHT = 'playwright.hideHighlight';
 export const COMMAND_SHOW_MORE = 'playwright.showMore';
 export const COMMAND_SHOW_OPTIONS = 'playwright.showOptions';
+export const COMMAND_TOGGLE_OPTIONS = 'playwright.toggleOptions';
 export const ALL_COMMANDS = [
   COMMAND_RUN_AT_CURSOR,
   COMMAND_RUN_FILE,
@@ -46,6 +47,7 @@ export const ALL_COMMANDS = [
   COMMAND_HIDE_HIGHLIGHT,
   COMMAND_SHOW_MORE,
   COMMAND_SHOW_OPTIONS,
+  COMMAND_TOGGLE_OPTIONS,
 ];
 
 export const STEP_REPORTER_FILE = 'step-reporter.js';

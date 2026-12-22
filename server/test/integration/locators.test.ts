@@ -57,18 +57,18 @@ describe('locators', () => {
     expect((await titles(L.goodLocator)).map((a) => a.title)).toContain('Playwright: Pick locator');
   });
 
-  it('inserts where the cursor was before the click on an Options lens', async () => {
-    // As the lens sends it; this file has a syntax error on purpose, so it has no lenses of its own.
+  it('inserts at the cursor as it is when inserting, not at a clicked lens', async () => {
+    // As a lens sends it; this file has a syntax error on purpose, so it has no lenses of its own.
     const lensLine = 2;
+    const target = async () => (await client.status())[0].picks;
     await client.menu(spec(), L.goodLocator, 4); // the editor reports the cursor
-    client.answers.push('Pick locator');
-    await client.execute('playwright.showOptions', [{ uri: uriOf(spec()), line: lensLine, character: 0, lens: true }]);
+    await client.execute('playwright.pickLocator', [{ uri: uriOf(spec()), line: lensLine, character: 0, quiet: true, lensLine }]);
     await client.menu(spec(), lensLine, 0); // Zed moves the cursor to the lens
-    const picks = async () => (await client.status())[0].picks;
-    while ((await picks()).length === 0) await new Promise((r) => setTimeout(r, 50));
-    expect(await picks()).toEqual([{ uri: uriOf(spec()), line: L.goodLocator, character: 4 }]);
+    expect(await target()).toEqual([{ uri: uriOf(spec()), line: L.goodLocator, character: 4 }]);
+    await client.menu(spec(), L.badLocator, 2); // the user moves it afterwards
+    expect(await target()).toEqual([{ uri: uriOf(spec()), line: L.badLocator, character: 2 }]);
     await client.execute('playwright.cancelPickLocator', [{ uri: uriOf(spec()) }]);
-    expect(await picks()).toEqual([]);
+    expect(await target()).toEqual([]);
   });
 
   it('highlights the locator on the line, then hides it', async () => {

@@ -215,11 +215,18 @@ notification with a button for each remaining entry: rarer actions (update snaps
 the last run's output, closing browsers) and the options (watching the test or the file, trace
 viewer, browser, projects, a test's trace, picking a locator). When only one rarer action applies, it is shown in the menu itself.
 
-The **⚙ Options** lens next to every **▶ Run test** and **▶ Run describe** opens the same options in one click. The
-switches count for every test, whichever lens you open them from; only **Watch "…"** is about
-the one test or describe it names. The list stays open and shows the new marks after every switch; close
-it with its **×** when you are done. **Pick locator** inserts where your cursor was before the
-click. Only one list is shown at a time.
+The **⚙ Options** lens next to every **▶ Run test** and **▶ Run describe** unfolds the same
+options in that row, one click each:
+
+```text
+▶ Run test | ⚙ Options ▾ | [ ] watch | [ ] watch file | [ ] trace | [ ] browser | [x] chromium | [ ] mobile | all projects | Pick locator
+```
+
+The row stays open while you switch; click **⚙ Options** again to fold it, or the one at
+another test to move there. Only **watch** is about that test or describe; the other switches
+count for every test. Zed does not wrap the row, so in a narrow pane use **Playwright:
+Options…** in the menu, which opens the same options as a list. Only one list is shown at a
+time; close it with its **×**.
 
 ![The Run test and Options lenses above a test](docs/images/options-lens.jpg)
 
@@ -235,7 +242,7 @@ click. Only one list is shown at a time.
 | Update snapshots                 | `ctrl-.` in a test, describe or file, **More…**, **Update snapshots …**            |
 | See a test's last result         | hover over the test's title line after a run                                       |
 | Jump to a test by its title      | `cmd-t` (`project symbols: toggle`), type part of the title                        |
-| Re-run tests on every save       | **⚙ Options** at a test or describe, **[ ] Watch "…"** or **[ ] Watch file**          |
+| Re-run tests on every save       | **⚙ Options** at a test or describe, **[ ] watch** or **[ ] watch file**              |
 | Pick a locator in the browser    | **⚙ Options**, **Pick locator**, click an element in the browser                    |
 | Highlight a locator              | `ctrl-.` on a line with `getBy…`/`locator(…)` while a browser is open               |
 | Enable discovery after "Not now" | `ctrl-.` in any file of that folder, **Playwright: Enable test discovery**         |
@@ -277,7 +284,7 @@ Notes:
 - **Pick locator** opens the configuration's kept browser (the one **Show browser** uses;
   it starts if needed and shows a blank page when no test has run in it yet) in Playwright's
   inspect mode. Click an element: the notification shows its locator, and **Insert at
-  cursor** puts it where your cursor was when you opened the options. **Playwright: Cancel pick locator** stops it.
+  cursor** puts it at the cursor, which you can still move first. **Playwright: Cancel pick locator** stops it.
 
   ![Pick locator in the browser: the Order button is highlighted and a tooltip shows its locator, getByRole('button', { name: 'Order' })](docs/images/pick-locator.jpg)
 
@@ -733,7 +740,7 @@ After a Rust change run `zed: install dev extension` again, then
    | Cancel             | start two runs back to back                                                            | "cancelled" warning, then the second result                                                       |
    | Unsaved            | edit without saving, run                                                               | "unsaved changes" warning, saved file runs                                                        |
    | Update snapshots   | in `tests/helpers/shop.ts` change a product and save; run `product list matches the snapshot`; then **More…**, **Update snapshots of test at cursor** | fails, then passes; `products.txt` holds the new name (undo both files afterwards)                |
-   | Watch              | in `playground.spec.ts`, **⚙ Options**, **[ ] Watch file**, then save `tests/helpers/shop.ts`             | the three playground tests run again                                                              |
+   | Watch              | in `playground.spec.ts`, **⚙ Options**, **[ ] watch file**, then save `tests/helpers/shop.ts`             | the three playground tests run again                                                              |
    | Pick locator       | **Options…**, **[ ] Show browser**, run `orders with a name`, then **⚙ Options**, **Pick locator** and click **Order** in the browser | notification with `getByRole('button', { name: 'Order' })`; **Insert at cursor** inserts it       |
    | Highlight locator  | after that run, cursor on the `getByLabel('Name')` line, **Highlight locator …**       | the Name field is outlined in the browser                                                         |
    | Trust remembered   | restart Zed, open the fixture                                                          | no question; lenses appear; the log shows `Zed trusts <path>; test discovery enabled without asking` |

@@ -222,9 +222,9 @@ export class TestClient {
     return this.request<any>('textDocument/hover', { textDocument: { uri: uriOf(file) }, position: { line: line0, character } });
   }
 
-  /** The run lenses of a file, without the "Options" lens. */
+  /** The run lenses of a file, without "Options" and what it unfolds. */
   async codeLenses(file: string) {
-    return (await this.allCodeLenses(file)).filter((l) => l.command.command !== 'playwright.showOptions');
+    return (await this.allCodeLenses(file)).filter((l) => l.command.title.startsWith('▶'));
   }
 
   allCodeLenses(file: string) {
