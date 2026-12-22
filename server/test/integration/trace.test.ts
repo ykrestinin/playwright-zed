@@ -212,6 +212,10 @@ describe('show trace at the cursor (US2)', () => {
     const showing = client.messages('window/logMessage').map((m) => m.params.message as string).filter((m) => /trace viewer .* showing /.test(m));
     expect(showing).toHaveLength(1);
     expect(showing[0]).toMatch(/trace\.zip$/);
+    const lensLines = (await client.allCodeLenses(PASSING)).filter((l) => l.command.title === 'Show trace').map((l) => l.range.start.line);
+    expect(lensLines).toEqual(expect.arrayContaining([L.adds, L.concatenates]));
+    expect(lensLines).not.toContain(L.skipped);
+    expect(lensLines).not.toContain(L.describeMath);
     const onTest = await client.codeActions(PASSING, L.concatenates);
     expect(onTest.find((a) => a.title === SHOW_TITLE).command).toMatchObject({ command: SHOW_TRACE, arguments: [{ uri: uriOf(PASSING), line: L.concatenates }] });
     expect(titles(await client.codeActions(PASSING, L.describeMath))).not.toContain(SHOW_TITLE);

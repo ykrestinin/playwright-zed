@@ -215,18 +215,17 @@ notification with a button for each remaining entry: rarer actions (update snaps
 the last run's output, closing browsers) and the options (watching the test or the file, trace
 viewer, browser, projects, a test's trace, picking a locator). When only one rarer action applies, it is shown in the menu itself.
 
-The **⚙ Options** lens next to every **▶ Run test** and **▶ Run describe** unfolds the same
-options in that row, one click each:
+Next to every **▶ Run test** and **▶ Run describe** stand the entries about that test: **watch**
+and, after a run with traces, **Show trace**. **⚙ Options** unfolds, in the same row, what
+counts for every test:
 
 ```text
-▶ Run test | ⚙ Options ▾ | [ ] watch | [ ] watch file | [ ] trace | [ ] browser | [x] chromium | [ ] mobile | all projects | Pick locator
+▶ Run test | [ ] watch | ⚙ Options ▾ | [ ] watch file | [ ] trace | [ ] browser | [x] chromium | [ ] mobile | all projects | Pick locator
 ```
 
-The row stays open while you switch; click **⚙ Options** again to fold it, or the one at
-another test to move there. Only **watch** is about that test or describe; the other switches
-count for every test. Zed does not wrap the row, so in a narrow pane use **Playwright:
-Options…** in the menu, which opens the same options as a list. Only one list is shown at a
-time; close it with its **×**.
+The row stays open while you switch; click **⚙ Options** again to fold it. One row is open at
+a time. Zed does not wrap it, so in a narrow pane use **Playwright: Options…** in the menu,
+which opens the same options as a list; close that with its **×**.
 
 ![The Run test and Options lenses above a test](docs/images/options-lens.jpg)
 
@@ -242,7 +241,7 @@ time; close it with its **×**.
 | Update snapshots                 | `ctrl-.` in a test, describe or file, **More…**, **Update snapshots …**            |
 | See a test's last result         | hover over the test's title line after a run                                       |
 | Jump to a test by its title      | `cmd-t` (`project symbols: toggle`), type part of the title                        |
-| Re-run tests on every save       | **⚙ Options** at a test or describe, **[ ] watch** or **[ ] watch file**              |
+| Re-run tests on every save       | **[ ] watch** at a test or describe, or **⚙ Options**, **[ ] watch file**              |
 | Pick a locator in the browser    | **⚙ Options**, **Pick locator**, click an element in the browser                    |
 | Highlight a locator              | `ctrl-.` on a line with `getBy…`/`locator(…)` while a browser is open               |
 | Enable discovery after "Not now" | `ctrl-.` in any file of that folder, **Playwright: Enable test discovery**         |
@@ -250,7 +249,7 @@ time; close it with its **×**.
 | Run in every project             | `ctrl-.`, **Options…**, **Select all projects**                                    |
 | Read the full output of a run    | `ctrl-.` after a run, **More…**, **Show last run output**                          |
 | Record and show traces           | `ctrl-.` in any file of the config, **Options…**, **[ ] Show trace viewer**        |
-| Open the trace of one test       | **⚙ Options** at the test after a run, **Show trace**                               |
+| Open the trace of one test       | **Show trace** at the test, after a run with traces                                 |
 | Watch tests in a visible browser | `ctrl-.` in any file of the config, **Options…**, **[ ] Show browser**             |
 | Close the kept browser           | `ctrl-.`, **More…**, **Close all browsers**                                        |
 
@@ -378,7 +377,7 @@ Playwright's own trace viewer window for it:
   runs reuse the same window. If you close the window, the next trace opens a new one.
 - Run several tests (**▶ Run describe**, **Run file**, **Re-run failed**) and the viewer opens
   when the run ends, with the first failed test, or the one that finished last when all passed.
-- To see another test of that run, click **⚙ Options** at it and choose **Show trace**. A test
+- To see another test of that run, click **Show trace** at it. A test
   that recorded none (skipped, or not part of the run) gets a message instead.
 - Choose **[x] Show trace viewer** again to turn it off: the window closes and
   runs go back to your configuration's own `trace` setting.

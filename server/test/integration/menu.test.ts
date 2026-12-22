@@ -116,20 +116,29 @@ describe('options in the lens row', () => {
 
   it('unfolds under every test and describe, one at a time, without a window', async () => {
     await start(null);
-    for (const [, lenses] of await rows()) expect(lenses.map((l) => l.command.title)).toEqual([expect.stringMatching(/^▶ Run (test|describe)$/), '⚙ Options']);
+    for (const [, lenses] of await rows()) expect(lenses.map((l) => l.command.title)).toEqual([expect.stringMatching(/^▶ Run (test|describe)$/), '[ ] watch', '⚙ Options']);
 
     client.clear();
     await click(ADDS, '⚙ Options');
     await client.waitFor('workspace/codeLens/refresh');
-    expect(await row(ADDS)).toEqual(['▶ Run test', '⚙ Options ▾', '[ ] watch', '[ ] watch file', '[ ] trace', '[ ] browser', '[x] chromium', '[ ] mobile', 'all projects', 'Pick locator']);
+    expect(await row(ADDS)).toEqual(['▶ Run test', '[ ] watch', '⚙ Options ▾', '[ ] watch file', '[ ] trace', '[ ] browser', '[x] chromium', '[ ] mobile', 'all projects', 'Pick locator']);
 
     await click(DESCRIBE, '⚙ Options');
-    expect(await row(ADDS)).toEqual(['▶ Run test', '⚙ Options']);
-    expect((await row(DESCRIBE)).slice(0, 3)).toEqual(['▶ Run describe', '⚙ Options ▾', '[ ] watch']);
+    expect(await row(ADDS)).toEqual(['▶ Run test', '[ ] watch', '⚙ Options']);
+    expect((await row(DESCRIBE)).slice(0, 3)).toEqual(['▶ Run describe', '[ ] watch', '⚙ Options ▾']);
 
     await click(DESCRIBE, '⚙ Options ▾');
-    expect(await row(DESCRIBE)).toEqual(['▶ Run describe', '⚙ Options']);
+    expect(await row(DESCRIBE)).toEqual(['▶ Run describe', '[ ] watch', '⚙ Options']);
     expect(client.prompts()).toEqual([]);
+  });
+
+  it('watches a test without unfolding anything', async () => {
+    await start(null);
+    client.clear();
+    await click(ADDS, '[ ] watch');
+    await client.waitFor('workspace/codeLens/refresh');
+    expect(await row(ADDS)).toEqual(['▶ Run test', '[x] watch', '⚙ Options']);
+    expect(await row(DESCRIBE)).toEqual(['▶ Run describe', '[ ] watch', '⚙ Options']);
   });
 
   it('switches in place: new marks, still unfolded, no message', async () => {
@@ -141,7 +150,7 @@ describe('options in the lens row', () => {
       await client.waitFor('workspace/codeLens/refresh');
       expect(client.showMessages()).toEqual([]);
     }
-    expect(await row(DESCRIBE)).toEqual(['▶ Run describe', '⚙ Options ▾', '[x] watch', '[ ] watch file', '[ ] trace', '[x] browser', '[x] chromium', '[x] mobile', 'Pick locator']);
+    expect(await row(DESCRIBE)).toEqual(['▶ Run describe', '[x] watch', '⚙ Options ▾', '[ ] watch file', '[ ] trace', '[x] browser', '[x] chromium', '[x] mobile', 'Pick locator']);
     expect(await menuTitles(PASSING, ADDS)).toContain('Playwright: Stop watching (1)');
   });
 });

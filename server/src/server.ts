@@ -896,42 +896,44 @@ function toggleOptionsCommand(uri: string, line0: number): void {
   const item = watchItemAt(ctx.config, ctx.file, line0, 'test');
   const folds = item && expandedOptions && sameItem(item, expandedOptions);
   expandedOptions = folds ? null : item;
-  if (!expandedOptions) void reporter.refreshCodeLenses(); // otherwise `refreshExpandedOptions` does it
 }
 
-/** Shows the new marks and entries in the unfolded row after anything that may have changed them. */
-function refreshExpandedOptions(): void {
-  if (expandedOptions) void reporter.refreshCodeLenses();
+/** Shows the new marks and entries in the lens rows after anything that may have changed them. */
+function refreshLensRows(): void {
+  void reporter.refreshCodeLenses();
 }
 
 /** Zed does not wrap a lens row, so the entries are shorter here than in the menu. */
 const LENS_LABELS: [RegExp, string][] = [
   [/^Playwright: /, ''],
-  [/\] Watch (describe )?".*"$/, '] watch'],
   [/\] Watch file$/, '] watch file'],
   [/\] Show trace viewer$/, '] trace'],
   [/\] Show browser$/, '] browser'],
   [/^Select all projects$/, 'all projects'],
 ];
 
-/** "Options" and, when unfolded, one lens per option of the test or describe on this line. */
-function optionLenses(uri: string, line0: number, range: CodeLens['range'], ctx: { config: PlaywrightConfig; file: string }): CodeLens[] {
+/**
+ * What stands next to a run lens: the entries about this very test or describe, always visible,
+ * then "Options", which unfolds the ones that count for every test. Zed takes some 85 ms to ask
+ * for a changed row, so what differs from test to test must not need unfolding.
+ */
+function optionLenses(uri: string, line0: number, range: CodeLens['range'], ctx: TestFileContext): CodeLens[] {
+  const lens = (title: string, command: string, args: object): CodeLens => ({ range, command: { title, command, arguments: [{ uri, ...args, quiet: true, lensLine: line0 }] } });
   const item = watchItemAt(ctx.config, ctx.file, line0, 'test');
+  const lenses: CodeLens[] = [];
+  if (item) {
+    const watched = (ctx.ws.watches ?? []).some((w) => sameItem(w, item));
+    lenses.push(lens(`[${watched ? 'x' : ' '}] watch`, COMMAND_TOGGLE_WATCH, { line: line0, scope: 'test' }));
+  }
+  if (tracePreference.enabled && ctx.ws.traces && latestTraceFor(ctx.ws.traces.records, ctx.file, line0 + 1)) lenses.push(lens('Show trace', COMMAND_SHOW_TRACE, { line: line0 }));
   const unfolded = item !== null && expandedOptions !== null && sameItem(item, expandedOptions);
-  const toggle: CodeLens = { range, command: { title: unfolded ? '⚙ Options ▾' : '⚙ Options', command: COMMAND_TOGGLE_OPTIONS, arguments: [{ uri, line: line0, lensLine: line0 }] } };
-  if (!unfolded) return [toggle];
-  const entries = menuAt({ uri, line: line0, character: 0 }).options.flatMap(({ title, command }) => (command ? [{ title, command }] : []));
-  return [
-    toggle,
-    ...entries.map(({ title, command }) => ({
-      range,
-      command: {
-        title: LENS_LABELS.reduce((text, [pattern, short]) => text.replace(pattern, short), title),
-        command: command.command,
-        arguments: [{ ...command.arguments?.[0], quiet: true, lensLine: line0 }],
-      },
-    })),
-  ];
+  lenses.push(lens(unfolded ? '⚙ Options ▾' : '⚙ Options', COMMAND_TOGGLE_OPTIONS, { line: line0 }));
+  if (!unfolded) return lenses;
+  for (const { title, command } of menuAt({ uri, line: line0, character: 0 }).options) {
+    if (!command || command.command === COMMAND_SHOW_TRACE || (command.command === COMMAND_TOGGLE_WATCH && command.arguments?.[0]?.scope === 'test')) continue;
+    lenses.push(lens(LENS_LABELS.reduce((text, [pattern, short]) => text.replace(pattern, short), title), command.command, command.arguments?.[0]));
+  }
+  return lenses;
 }
 
 connection.onCodeLens((params) => {
@@ -1271,7 +1273,7 @@ async function runWatched(ws: Workspace, savedFiles: Set<string>): Promise<void>
     reporter.log(`playwright: watch run for ${[...savedFiles].map((f) => path.relative(ws.rootPath, f)).join(', ')}`);
     await startRun(ws, locationForTargets(targets), config, 'watch');
   }
-  refreshExpandedOptions();
+  refreshLensRows();
 }
 
 // ---------------------------------------------------------------------------
@@ -1335,7 +1337,7 @@ async function finishPick(config: PlaywrightConfig, locator: string): Promise<vo
   await pick.client.setMode('none').catch(() => undefined);
   pick.client.close();
   reporter.log(`playwright: picked locator ${locator}`);
-  refreshExpandedOptions();
+  refreshLensRows();
   // Zed renders messages as Markdown and turns plain quotes into typographic ones; a code span keeps the locator as it is.
   const choice = await reporter.ask(`Playwright: picked \`${locator}\``, 'Insert at cursor');
   if (choice !== 'Insert at cursor') return;
@@ -1717,7 +1719,7 @@ async function runCommand(command: string, args: unknown[] | undefined): Promise
   } catch (error) {
     reporter.showError(`Playwright command ${command} failed: ${(error as Error).message}`);
   }
-  refreshExpandedOptions();
+  refreshLensRows();
 }
 
 connection.onExecuteCommand(async (params) => {
