@@ -69,10 +69,12 @@ export interface TestLocation {
   also?: TestTarget[];
 }
 
-/** One test by its file and 1-based title line, as Playwright's `file:line` filter takes it; without a line, the whole file. */
+/** One test or describe by its file and 1-based title line, as Playwright's `file:line` filter takes it; without a line, the whole file. */
 export interface TestTarget {
   file: string;
   line?: number;
+  /** The line is a describe's. */
+  group?: boolean;
 }
 
 export type RunTrigger = 'cursor' | 'file' | 'rerun' | 'failed' | 'watch';

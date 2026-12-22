@@ -17,6 +17,15 @@ test('not watched', async () => {
 `;
 const L = { watched: 3, notWatched: 7 };
 
+// Two tests in a describe, one of them watched on its own as well, and one test outside.
+const B = `import { test, expect } from '@playwright/test';
+test.describe('group', () => {
+  test('one', async () => { expect(1).toBe(1); });
+  test('two', async () => { expect(2).toBe(2); });
+});
+test('outside', async () => { expect(3).toBe(3); });
+`;
+
 let dir: string;
 let client: TestClient;
 const file = (name: string) => path.join(dir, 'tests', name);
@@ -43,6 +52,7 @@ beforeAll(async () => {
   fs.copyFileSync(CONFIG, path.join(dir, 'playwright.config.ts'));
   fs.symlinkSync(path.join(FIXTURE, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
   fs.writeFileSync(file('a.spec.ts'), A);
+  fs.writeFileSync(file('b.spec.ts'), B);
   fs.writeFileSync(file('value.ts'), 'export const value = 1;\n');
   client = await TestClient.start(dir);
   await client.waitForDiscovery();
@@ -73,6 +83,21 @@ describe('watch', () => {
     const log = await saveAndWaitForRun('value.ts', previous);
     expect(header(log)?.[3]).toBe('tests/a.spec.ts:5');
     expect(log).toMatch(/^# status: failed/m);
+  });
+
+  it('re-runs a watched describe, alone and together with a test inside it', async () => {
+    await client.execute('playwright.stopWatching', [{ uri: uriOf(file('a.spec.ts')) }]);
+    const uri = uriOf(file('b.spec.ts'));
+    await client.execute('playwright.toggleWatch', [{ uri, line: 1, scope: 'test' }]);
+    const first = await saveAndWaitForRun('b.spec.ts', header(await runLog().catch(() => ''))?.[1]);
+    expect(header(first)?.[3]).toBe('tests/b.spec.ts:2');
+    expect(first).toMatch(/^# status: passed/m);
+    expect(first).toMatch(/2 passed/);
+
+    await client.execute('playwright.toggleWatch', [{ uri, line: 2, scope: 'test' }]);
+    const both = await saveAndWaitForRun('b.spec.ts', header(first)?.[1]);
+    expect(header(both)?.[3]).toBe('2 watched targets');
+    expect(both).toMatch(/2 passed/);
   });
 
   it('stops watching', async () => {

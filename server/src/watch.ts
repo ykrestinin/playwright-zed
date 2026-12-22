@@ -79,7 +79,7 @@ export function resolveTargets(items: WatchItem[], config: PlaywrightConfig): { 
     }
     if (seen.has(`${item.file}:${line}`)) continue;
     seen.add(`${item.file}:${line}`);
-    targets.push({ file: item.file, line });
+    targets.push({ file: item.file, line, ...(item.group ? { group: true } : {}) });
   }
   return { targets, missing };
 }

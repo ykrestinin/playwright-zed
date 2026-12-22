@@ -138,26 +138,26 @@ export function failedTargets(failures: Failure[]): TestTarget[] {
   return targets;
 }
 
-/** A location that runs every target together: the first as a test (or file), the rest through `also`. */
+function locationOf(target: TestTarget): TestLocation {
+  if (target.line === undefined) return { kind: 'file', file: target.file, line: null };
+  return { kind: target.group ? 'describe' : 'test', file: target.file, line: target.line };
+}
+
+/** A location that runs every target together: the first by its own kind, the rest through `also`. */
 export function locationForTargets(targets: TestTarget[]): TestLocation {
   const [first, ...rest] = targets;
-  const head: TestLocation = first.line === undefined ? { kind: 'file', file: first.file, line: null } : { kind: 'test', file: first.file, line: first.line };
-  return { ...head, ...(rest.length > 0 ? { also: rest } : {}) };
+  return { ...locationOf(first), ...(rest.length > 0 ? { also: rest } : {}) };
 }
 
 /**
  * Number of discovered specs a location selects, used for progress messages. With a selection,
  * only specs that run in at least one selected project count; the count never multiplies by
- * the number of projects.
+ * the number of projects, and a test covered by several targets (a watched test inside a watched
+ * describe) counts once, as it runs once.
  */
 export function countSelectedTests(tests: DiscoveredTest[], location: TestLocation, selection?: ProjectSelection): number {
-  if (location.also && location.also.length > 0) {
-    const { also, ...single } = location;
-    const one = (t: TestTarget): TestLocation => (t.line === undefined ? { kind: 'file', file: t.file, line: null } : { kind: 'test', file: t.file, line: t.line });
-    return countSelectedTests(tests, single, selection) + also.reduce((n, t) => n + countSelectedTests(tests, one(t), selection), 0);
-  }
-  const inFile = tests.filter((t) => t.file === location.file && (!selection || isTestSelected(t, selection)));
-  if (location.kind === 'file') return inFile.length;
-  if (location.kind === 'test') return inFile.filter((t) => t.line === location.line).length;
-  return inFile.filter((t) => t.describeLines.includes(location.line as number)).length;
+  const covers = (l: TestLocation, t: DiscoveredTest) =>
+    t.file === l.file && (l.kind === 'file' || (l.kind === 'test' ? t.line === l.line : t.describeLines.includes(l.line as number)));
+  const locations = [location, ...(location.also ?? []).map(locationOf)];
+  return tests.filter((t) => (!selection || isTestSelected(t, selection)) && locations.some((l) => covers(l, t))).length;
 }
