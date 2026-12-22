@@ -3,6 +3,7 @@ import { CONFIG, FIXTURE, PASSING, TestClient, uriOf } from './helpers';
 
 // The code action menu stays short; rarer actions and toggles open as a message with buttons.
 const ADDS = 2;
+const WATCH = ['[ ] Watch "adds numbers"', '[ ] Watch file'];
 let client: TestClient;
 const start = async (choice: null) => {
   client = await TestClient.start(FIXTURE, { answer: choice, clientInfo: { name: 'Zed', version: '1.26.0' } });
@@ -19,15 +20,15 @@ describe('the code action menu', () => {
   it('keeps the daily actions and puts the rest behind More and Options', async () => {
     await start(null);
     expect(await menuTitles(PASSING, ADDS)).toEqual([
-      'Playwright: Run test at cursor', 'Playwright: Run file', 'Playwright: [ ] Watch test at cursor', 'Playwright: Pick locator', 'Playwright: More…', 'Playwright: Options…',
+      'Playwright: Run test at cursor', 'Playwright: Run file', 'Playwright: Update snapshots of test at cursor', 'Playwright: Options…',
     ]);
-    expect(await menuTitles(CONFIG, 0)).toEqual(['Playwright: Pick locator', 'Playwright: Options…']);
+    expect(await menuTitles(CONFIG, 0)).toEqual(['Playwright: Options…']);
   });
 
   it('opens Options with the current state, answers at once, and a dismissed message changes nothing', async () => {
     await start(null); // the message is never answered, as in Zed when it is dismissed
     await open('Playwright: Options…');
-    expect(client.prompts().at(-1).actions.map((a: any) => a.title)).toEqual(['[ ] Show trace viewer', '[ ] Show browser', '[x] chromium', '[ ] mobile', 'Select all projects']);
+    expect(client.prompts().at(-1).actions.map((a: any) => a.title)).toEqual([...WATCH, '[ ] Show trace viewer', '[ ] Show browser', '[x] chromium', '[ ] mobile', 'Select all projects', 'Pick locator']);
     expect((await client.status())[0].showBrowser.enabled).toBe(false);
   });
 
@@ -40,9 +41,9 @@ describe('the code action menu', () => {
     await open('Playwright: Options…');
     await promptCount(3);
     expect(shown()).toEqual([
-      ['[ ] Show trace viewer', '[ ] Show browser', '[x] chromium', '[ ] mobile', 'Select all projects'],
-      ['[ ] Show trace viewer', '[ ] Show browser', '[x] chromium', '[x] mobile'],
-      ['[ ] Show trace viewer', '[x] Show browser', '[x] chromium', '[x] mobile'],
+      [...WATCH, '[ ] Show trace viewer', '[ ] Show browser', '[x] chromium', '[ ] mobile', 'Select all projects', 'Pick locator'],
+      [...WATCH, '[ ] Show trace viewer', '[ ] Show browser', '[x] chromium', '[x] mobile', 'Pick locator'],
+      [...WATCH, '[ ] Show trace viewer', '[x] Show browser', '[x] chromium', '[x] mobile', 'Pick locator'],
     ]);
     expect(client.showMessages()).toEqual([]);
     expect((await client.status())[0].showBrowser.enabled).toBe(true);
@@ -72,22 +73,38 @@ describe('the code action menu', () => {
     expect(shown()[1]).toEqual(shown()[0]);
   });
 
-  it('offers Options as one lens next to the first run lens of a file', async () => {
+  it('offers Options next to every test, about that test', async () => {
     await start(null);
     const lenses = await client.allCodeLenses(PASSING);
-    const options = lenses.filter((l: any) => l.command.title === '⚙ Options');
-    expect(options).toHaveLength(1);
-    expect(options[0].range.start.line).toBe(Math.min(...lenses.map((l: any) => l.range.start.line)));
-    await client.execute(options[0].command.command, options[0].command.arguments);
+    const lines = (title: string) => lenses.filter((l: any) => l.command.title === title).map((l: any) => l.range.start.line);
+    expect(lines('⚙ Options').length).toBeGreaterThan(1);
+    expect(lines('⚙ Options')).toEqual(lines('▶ Run test'));
+
+    await client.menu(PASSING, ADDS + 1, 2); // the editor reports the cursor
+    const [first, second] = lenses.filter((l: any) => l.command.title === '⚙ Options');
+    await client.execute(second.command.command, second.command.arguments);
     await promptCount(1);
-    expect(shown()[0]).toContain('[x] chromium');
+    const watched = shown()[0].find((t: string) => t.includes('Watch "'));
+    expect(watched).toBeDefined();
+    expect(watched).not.toBe(WATCH[0]);
+    expect(client.prompts()[0].message).toBe('Playwright: options for all tests; only Watch "…" is for this test');
+
+    // One list at a time: another test's button says why nothing opens, the same one stays quiet.
+    await client.execute(second.command.command, second.command.arguments);
+    expect(client.showMessages()).toEqual([]);
+    await client.execute(first.command.command, first.command.arguments);
+    await client.status();
+    expect(client.showMessages()).toEqual(['Playwright: Options is already open for another place; close it first']);
+    expect(client.prompts()).toHaveLength(1);
   });
 
-  it('runs the action chosen in More', async () => {
+  it('switches watching from Options without a message', async () => {
     await start(null);
     client.answers.push('[ ] Watch file');
-    await open('Playwright: More…');
-    await client.waitFor('window/showMessage', (p) => p.message.startsWith('Playwright: watching tests/passing.spec.ts'));
+    await open('Playwright: Options…');
+    await promptCount(2);
+    expect(shown()[1]).toContain('[x] Watch file');
+    expect(client.showMessages()).toEqual([]);
     expect(await menuTitles(PASSING, ADDS)).toContain('Playwright: Stop watching (1)');
   });
 

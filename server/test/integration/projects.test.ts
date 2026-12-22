@@ -47,7 +47,7 @@ describe('project selection in the fixture (US1)', () => {
   it('(a) lists the projects after the run actions, first project selected', async () => {
     const actions = await client.codeActions(PASSING, L.adds);
     const titles = actions.map((a) => a.title as string);
-    expect(titles.slice(-3)).toEqual(['Playwright: [x] chromium', 'Playwright: [ ] mobile', SELECT_ALL_TITLE]);
+    expect(titles.slice(titles.indexOf('Playwright: [x] chromium')).slice(0, 3)).toEqual(['Playwright: [x] chromium', 'Playwright: [ ] mobile', SELECT_ALL_TITLE]);
     expect(titles.indexOf('Playwright: Run test at cursor')).toBeLessThan(titles.indexOf('Playwright: [x] chromium'));
     const mobile = actions.find((a) => a.title === 'Playwright: [ ] mobile');
     expect(mobile.command).toMatchObject({ command: TOGGLE, arguments: [{ uri: uriOf(PASSING), project: 'mobile' }] });

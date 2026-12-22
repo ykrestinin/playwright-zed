@@ -590,6 +590,7 @@ function applyReuseBrowserSetting(value: unknown): void {
 documents.onDidOpen((event) => {
   savedVersion.set(event.document.uri, event.document.version);
   dirtyUris.delete(event.document.uri);
+  cursors.delete(event.document.uri);
 });
 
 documents.onDidChangeContent((event) => {
@@ -652,6 +653,7 @@ documents.onDidSave((event) => {
 documents.onDidClose((event) => {
   savedVersion.delete(event.document.uri);
   dirtyUris.delete(event.document.uri);
+  cursors.delete(event.document.uri);
 });
 
 // ---------------------------------------------------------------------------
@@ -697,11 +699,15 @@ function action(title: string, command: string, args: unknown[]): CodeAction {
   return { title, kind: CODE_ACTION_KIND as CodeActionKind, command: { title, command, arguments: args } };
 }
 
+const shorten = (text: string) => (text.length > 60 ? `${text.slice(0, 57)}...` : text);
+
 /** Where the code action menu was opened; the submenus are rebuilt from it. */
 interface MenuPosition {
   uri: string;
   line: number;
   character: number;
+  /** Where a picked locator goes, when that is not this position (an Options lens). */
+  insertAt?: { line: number; character: number };
 }
 
 /**
@@ -711,7 +717,7 @@ interface MenuPosition {
  * submenus, so the rarer actions (`more`) and the toggles (`options`) sit behind one entry each
  * and open as a message with buttons.
  */
-function menuAt({ uri, line, character }: MenuPosition): { main: CodeAction[]; more: CodeAction[]; options: CodeAction[] } {
+function menuAt({ uri, line, character, insertAt }: MenuPosition): { main: CodeAction[]; more: CodeAction[]; options: CodeAction[] } {
   const main: CodeAction[] = [];
   const more: CodeAction[] = [];
   const options: CodeAction[] = [];
@@ -732,18 +738,18 @@ function menuAt({ uri, line, character }: MenuPosition): { main: CodeAction[]; m
     const watches = ctx.ws.watches ?? [];
     const mark = (item: WatchItem | null) => (item && watches.some((w) => sameItem(w, item)) ? 'x' : ' ');
     const testItem = watchItemAt(ctx.config, ctx.file, line, 'test');
-    if (testItem) main.push(action(`Playwright: [${mark(testItem)}] Watch test at cursor`, COMMAND_TOGGLE_WATCH, [{ uri, line, scope: 'test' }]));
-    more.push(action(`Playwright: [${mark(watchItemAt(ctx.config, ctx.file, line, 'file'))}] Watch file`, COMMAND_TOGGLE_WATCH, [{ uri, line, scope: 'file' }]));
+    // Named, not "at cursor": the list stays open while the cursor moves on.
+    if (testItem?.titlePath) options.push(action(`Playwright: [${mark(testItem)}] Watch "${shorten(testItem.titlePath.at(-1) ?? '')}"`, COMMAND_TOGGLE_WATCH, [{ uri, line, scope: 'test' }]));
+    options.push(action(`Playwright: [${mark(watchItemAt(ctx.config, ctx.file, line, 'file'))}] Watch file`, COMMAND_TOGGLE_WATCH, [{ uri, line, scope: 'file' }]));
   }
   if (ws?.watches && ws.watches.length > 0) main.push(action(`Playwright: Stop watching (${ws.watches.length})`, COMMAND_STOP_WATCHING, [{ uri }]));
-  // Locators: pick one in the browser, or highlight the one on the cursor's line while a browser is open.
+  // Locators: pick one in the browser (offered under Options, ended from either place), or highlight the one on the cursor's line while a browser is open.
   if (owner) {
-    const picking = picks.has(owner.config.configPath);
-    main.push(action(picking ? 'Playwright: Cancel pick locator' : 'Playwright: Pick locator', picking ? COMMAND_CANCEL_PICK_LOCATOR : COMMAND_PICK_LOCATOR, [{ uri, line, character }]));
+    if (picks.has(owner.config.configPath)) main.push(action('Playwright: Cancel pick locator', COMMAND_CANCEL_PICK_LOCATOR, [{ uri }]));
     if (browsers.has(owner.ws.rootPath)) {
       const lineText = documents.get(uri)?.getText({ start: { line, character: 0 }, end: { line: line + 1, character: 0 } }) ?? '';
       const locator = locatorAt(lineText.replace(/\r?\n$/, ''), character);
-      if (locator) main.push(action(`Playwright: Highlight locator ${locator.length > 60 ? `${locator.slice(0, 57)}...` : locator}`, COMMAND_HIGHLIGHT_LOCATOR, [{ uri, locator }]));
+      if (locator) main.push(action(`Playwright: Highlight locator ${shorten(locator)}`, COMMAND_HIGHLIGHT_LOCATOR, [{ uri, locator }]));
       if (highlighted.has(owner.config.configPath)) main.push(action('Playwright: Hide locator highlight', COMMAND_HIDE_HIGHLIGHT, [{ uri }]));
     }
   }
@@ -769,8 +775,26 @@ function menuAt({ uri, line, character }: MenuPosition): { main: CodeAction[]; m
         options.push(action('Playwright: Select all projects', COMMAND_SELECT_ALL_PROJECTS, [{ uri }]));
       }
     }
+    if (picks.has(owner.config.configPath)) options.push(action('Playwright: Cancel pick locator', COMMAND_CANCEL_PICK_LOCATOR, [{ uri }]));
+    else options.push(action('Playwright: Pick locator', COMMAND_PICK_LOCATOR, [{ uri, ...(insertAt ?? { line, character }) }]));
   }
   return { main, more, options };
+}
+
+/** The last cursor position per document, as far as the editor tells it. */
+const cursors = new Map<string, MenuPosition>();
+/** The latest click on an Options lens: it moves the cursor to the lens, which is no place for a picked locator. */
+let lensClick: { uri: string; line: number; at: number } | null = null;
+const LENS_CURSOR_MS = 2000;
+
+/**
+ * LSP has no cursor event, but Zed asks for code actions 250 ms after every cursor move, so each
+ * request tells where the cursor is. The one caused by a click on an Options lens is ignored.
+ */
+function reportCursor(position: MenuPosition): void {
+  const click = lensClick;
+  if (click && click.uri === position.uri && click.line === position.line && Date.now() - click.at < LENS_CURSOR_MS) return;
+  cursors.set(position.uri, position);
 }
 
 connection.onCodeAction((params) => {
@@ -778,6 +802,7 @@ connection.onCodeAction((params) => {
   const gated = gatedWorkspace(uri);
   if (gated) return [action('Playwright: Enable test discovery', COMMAND_ENABLE_DISCOVERY, [{ uri }])];
   const position: MenuPosition = { uri, line: params.range.start.line, character: params.range.start.character };
+  reportCursor(position);
   const { main, more, options } = menuAt(position);
   // A submenu with a single entry would only cost a click.
   if (more.length === 1) main.push(more[0]);
@@ -786,48 +811,54 @@ connection.onCodeAction((params) => {
   return main;
 });
 
-/** Submenus on screen, by kind and configuration, with the position they were last opened from. */
+/** Submenus on screen, by kind and configuration, with what they are about. */
 const openSubmenus = new Map<string, MenuPosition>();
 
 /**
  * Opens a submenu as a message with one button per entry and runs the chosen one. Built from the
  * state at this moment, so its check marks are right even when Zed shows a cached menu. "Options"
- * comes back with the new marks after every choice, until it is closed: several switches need no
- * second trip through the menu.
+ * comes back with the new marks after every switch, until it is closed: several switches need no
+ * second trip through the menu. Picking a locator ends it, as the user goes on in the browser.
  *
- * Only one of each kind is on screen: a server cannot take a message back, so while one is open,
- * opening it again only moves its position. Zed answers null when the message is closed (its
- * response channel is dropped with the notification), which makes room for the next one. The
- * answer may take any time, so the caller must not await this.
+ * Only one of each kind is on screen: a server cannot take a message back, so while one is open
+ * another is not added, and asking for another test's says so. Its buttons keep acting on the
+ * position it was built for. Zed
+ * answers null when the message is closed (its response channel is dropped with the
+ * notification), which makes room for the next one. The answer may take any time, so the caller
+ * must not await this.
  */
 async function openSubmenu(which: 'more' | 'options', position: MenuPosition): Promise<void> {
   const label = (entry: CodeAction) => entry.title.replace(/^Playwright: /, '');
   let entries = menuAt(position)[which];
   if (entries.length === 0) return notPlaywright(position.uri);
   const key = `${which}:${configForDocument(position.uri)?.config.configPath ?? position.uri}`;
-  const alreadyOpen = openSubmenus.has(key);
+  const open = openSubmenus.get(key);
+  if (open) {
+    if (open.uri !== position.uri || open.line !== position.line) reporter.showInfo(`Playwright: ${which === 'more' ? 'More' : 'Options'} is already open for another place; close it first`);
+    return;
+  }
   openSubmenus.set(key, position);
-  if (alreadyOpen) return;
-  let action: Command | undefined;
+  let last: Command | undefined;
   try {
     while (entries.length > 0) {
-      const choice = await reporter.ask(which === 'more' ? 'Playwright: more actions' : 'Playwright: options (close when done)', ...entries.map(label));
+      // The list opens from one test, but only "Watch" is about it; the switches count for every run.
+      const scope = entries.some((entry) => /\] Watch "/.test(entry.title)) ? 'Playwright: options for all tests; only Watch "…" is for this test' : 'Playwright: options for all tests';
+      const choice = await reporter.ask(which === 'more' ? 'Playwright: more actions' : scope, ...entries.map(label));
       if (!choice) return;
-      const at = openSubmenus.get(key) ?? position;
       // Looked up again: when the state changed under an open message, its button would do the opposite.
-      const chosen = menuAt(at)[which].find((entry) => label(entry) === choice)?.command;
-      if (chosen && which === 'more') {
-        action = chosen;
+      const chosen = menuAt(position)[which].find((entry) => label(entry) === choice)?.command;
+      if (chosen && (which === 'more' || chosen.command === COMMAND_PICK_LOCATOR || chosen.command === COMMAND_CANCEL_PICK_LOCATOR)) {
+        last = chosen;
         break;
       }
       if (chosen) await runCommand(chosen.command, [{ ...chosen.arguments?.[0], quiet: true }]);
-      entries = menuAt(at)[which];
+      entries = menuAt(position)[which];
     }
   } finally {
     openSubmenus.delete(key);
   }
   // After the message is off the screen: the action may be a long run.
-  if (action) await runCommand(action.command, action.arguments);
+  if (last) await runCommand(last.command, last.arguments);
 }
 
 // Every discovered test as a workspace symbol, for the editor's project symbol search.
@@ -863,13 +894,12 @@ connection.onCodeLens((params) => {
     command: { title, command: COMMAND_RUN_AT_CURSOR, arguments: [{ uri, line: line - 1 }] },
   });
   for (const line of describeLines) lenses.push(lens(line, '▶ Run describe'));
-  for (const line of testLines) lenses.push(lens(line, '▶ Run test'));
-  lenses.sort((a, b) => a.range.start.line - b.range.start.line);
-  // The switches, one click away: once per file, next to its first run lens.
-  if (lenses.length > 0) {
-    const { range } = lenses[0];
-    lenses.push({ range, command: { title: '⚙ Options', command: COMMAND_SHOW_OPTIONS, arguments: [{ uri, line: range.start.line, character: 0 }] } });
+  for (const line of testLines) {
+    const run = lens(line, '▶ Run test');
+    // The options of this test, one click away.
+    lenses.push(run, { range: run.range, command: { title: '⚙ Options', command: COMMAND_SHOW_OPTIONS, arguments: [{ uri, line: line - 1, character: 0, lens: true }] } });
   }
+  lenses.sort((a, b) => a.range.start.line - b.range.start.line);
   return lenses;
 });
 
@@ -1117,7 +1147,7 @@ function watchItemAt(config: PlaywrightConfig, file: string, line0: number, scop
   return test ? { configPath: config.configPath, file, titlePath: test.titlePath } : null;
 }
 
-async function toggleWatchCommand(uri: string, line0: number, scope: 'test' | 'file'): Promise<void> {
+async function toggleWatchCommand(uri: string, line0: number, scope: 'test' | 'file', quiet = false): Promise<void> {
   const gated = gatedWorkspace(uri);
   if (gated) return refuseNotEnabled(gated);
   const { ctx } = testFileContext(uri);
@@ -1132,7 +1162,7 @@ async function toggleWatchCommand(uri: string, line0: number, scope: 'test' | 'f
   const label = describeItem(item, ctx.config);
   reporter.log(`playwright: ${on ? 'watching' : 'stopped watching'} ${label} (${watches.length} watched)`);
   // Zed caches the code action menu per cursor position, so the new state is confirmed here.
-  reporter.showInfo(on ? `Playwright: watching ${label}; saving a file re-runs it` : `Playwright: stopped watching ${label}`);
+  if (!quiet) reporter.showInfo(on ? `Playwright: watching ${label}; saving a file re-runs it` : `Playwright: stopped watching ${label}`);
 }
 
 function stopWatchingCommand(uri?: string): void {
@@ -1520,7 +1550,7 @@ async function selectAllProjectsCommand(uri: string, quiet = false): Promise<voi
 }
 
 async function runCommand(command: string, args: unknown[] | undefined): Promise<void> {
-  const arg = (args?.[0] ?? {}) as { uri?: string; line?: number; character?: number; project?: string; scope?: string; locator?: string; quiet?: boolean };
+  const arg = (args?.[0] ?? {}) as { uri?: string; line?: number; character?: number; project?: string; scope?: string; locator?: string; quiet?: boolean; lens?: boolean };
   try {
     switch (command) {
       case COMMAND_RUN_AT_CURSOR:
@@ -1538,7 +1568,7 @@ async function runCommand(command: string, args: unknown[] | undefined): Promise
         await rerunFailed(arg.uri);
         break;
       case COMMAND_TOGGLE_WATCH:
-        if (typeof arg.uri === 'string' && typeof arg.line === 'number') await toggleWatchCommand(arg.uri, arg.line, arg.scope === 'file' ? 'file' : 'test');
+        if (typeof arg.uri === 'string' && typeof arg.line === 'number') await toggleWatchCommand(arg.uri, arg.line, arg.scope === 'file' ? 'file' : 'test', arg.quiet);
         else reporter.showError('Playwright: watch needs a document and a line');
         break;
       case COMMAND_STOP_WATCHING:
@@ -1552,7 +1582,14 @@ async function runCommand(command: string, args: unknown[] | undefined): Promise
         }
         const gated = gatedWorkspace(arg.uri);
         if (gated) refuseNotEnabled(gated);
-        else void openSubmenu(command === COMMAND_SHOW_MORE ? 'more' : 'options', { uri: arg.uri, line: arg.line ?? 0, character: arg.character ?? 0 });
+        else {
+          const position: MenuPosition = { uri: arg.uri, line: arg.line ?? 0, character: arg.character ?? 0 };
+          if (arg.lens) {
+            position.insertAt = cursors.get(position.uri);
+            lensClick = { uri: position.uri, line: position.line, at: Date.now() };
+          }
+          void openSubmenu(command === COMMAND_SHOW_MORE ? 'more' : 'options', position);
+        }
         break;
       }
       case COMMAND_PICK_LOCATOR:
@@ -1644,6 +1681,7 @@ connection.onRequest(STATUS_REQUEST, () =>
     traceViewers: viewers.list(ws.rootPath).map(({ configPath, pid, currentPath, startedAt }) => ({ configPath, pid, currentPath, startedAt })),
     showBrowser: { enabled: browserPreference.enabled, source: browserPreference.source },
     browserServers: browsers.list(ws.rootPath).map(({ configPath, pid, wsEndpoint, startedAt, state }) => ({ configPath, pid, wsEndpoint, startedAt, state })),
+    picks: ws.configs.flatMap((c) => picks.get(c.configPath) ?? []).map(({ uri, line, character }) => ({ uri, line, character })),
     marks: {
       runId: ws.marks.runId,
       active: Array.from(ws.marks.active, ([file, lines]) => Array.from(lines, ([line, count]) => ({ file, line, count }))).flat(),

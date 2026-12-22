@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CONFIG, FIXTURE, MessageType, TestClient } from './helpers';
+import { CONFIG, FIXTURE, MessageType, TestClient, uriOf } from './helpers';
 
 // The browser runs headless through Playwright's own PW_DEBUG_CONTROLLER_HEADLESS (feature 009).
 const SPEC = `import { test, expect } from '@playwright/test';
@@ -55,6 +55,20 @@ describe('locators', () => {
     await client.execute(cancel.command.command, cancel.command.arguments);
     expect(client.showMessages(MessageType.Info)).toContain('Playwright: locator pick cancelled');
     expect((await titles(L.goodLocator)).map((a) => a.title)).toContain('Playwright: Pick locator');
+  });
+
+  it('inserts where the cursor was before the click on an Options lens', async () => {
+    // As the lens sends it; this file has a syntax error on purpose, so it has no lenses of its own.
+    const lensLine = 2;
+    await client.menu(spec(), L.goodLocator, 4); // the editor reports the cursor
+    client.answers.push('Pick locator');
+    await client.execute('playwright.showOptions', [{ uri: uriOf(spec()), line: lensLine, character: 0, lens: true }]);
+    await client.menu(spec(), lensLine, 0); // Zed moves the cursor to the lens
+    const picks = async () => (await client.status())[0].picks;
+    while ((await picks()).length === 0) await new Promise((r) => setTimeout(r, 50));
+    expect(await picks()).toEqual([{ uri: uriOf(spec()), line: L.goodLocator, character: 4 }]);
+    await client.execute('playwright.cancelPickLocator', [{ uri: uriOf(spec()) }]);
+    expect(await picks()).toEqual([]);
   });
 
   it('highlights the locator on the line, then hides it', async () => {

@@ -211,15 +211,17 @@ workspace folder.
 ![The extension's entries in the code action menu on a test line: run test at cursor, run file, re-run last, watch test at cursor, pick locator, More and Options](docs/images/actions-menu.jpg)
 
 The menu keeps the everyday actions. **Playwright: More…** and **Playwright: Options…** open a
-notification with a button for each remaining entry: rarer actions (update snapshots, watch
-the file, the last run's output, traces, closing browsers) and the switches (trace viewer,
-browser, projects). When only one rarer action applies, it is shown in the menu itself.
+notification with a button for each remaining entry: rarer actions (update snapshots,
+the last run's output, traces, closing browsers) and the options (watching the test or the
+file, trace viewer, browser, projects, picking a locator). When only one rarer action applies, it is shown in the menu itself.
 
-The **⚙ Options** lens next to the first **▶ Run** lens of a file opens the same options in
-one click. The list stays open and shows the new marks after every switch; close it with its
-**×** when you are done. Only one list is shown at a time.
+The **⚙ Options** lens next to every **▶ Run test** opens the same options in one click. The
+switches count for every test, whichever lens you open them from; only **Watch "…"** is about
+the one test it names. The list stays open and shows the new marks after every switch; close
+it with its **×** when you are done. **Pick locator** inserts where your cursor was before the
+click. Only one list is shown at a time.
 
-![The Run test and Options lenses above the first test of a file](docs/images/options-lens.jpg)
+![The Run test and Options lenses above a test](docs/images/options-lens.jpg)
 
 ![The Options list: show trace viewer and show browser are off, the chromium and mobile projects are on](docs/images/options-menu.jpg)
 
@@ -233,8 +235,8 @@ one click. The list stays open and shows the new marks after every switch; close
 | Update snapshots                 | `ctrl-.` in a test, describe or file, **More…**, **Update snapshots …**            |
 | See a test's last result         | hover over the test's title line after a run                                       |
 | Jump to a test by its title      | `cmd-t` (`project symbols: toggle`), type part of the title                        |
-| Re-run tests on every save       | `ctrl-.` in a test or file, **Playwright: [ ] Watch test at cursor**, or **More…**, **Watch file** |
-| Pick a locator in the browser    | `ctrl-.` anywhere in the project, **Playwright: Pick locator**, click an element    |
+| Re-run tests on every save       | **⚙ Options** at the test, **[ ] Watch "<test>"** or **[ ] Watch file**               |
+| Pick a locator in the browser    | **⚙ Options**, **Pick locator**, click an element in the browser                    |
 | Highlight a locator              | `ctrl-.` on a line with `getBy…`/`locator(…)` while a browser is open               |
 | Enable discovery after "Not now" | `ctrl-.` in any file of that folder, **Playwright: Enable test discovery**         |
 | Choose the projects (browsers)   | `ctrl-.` in any file of the config, **Options…**, **[ ] <project>**                 |
@@ -275,7 +277,7 @@ Notes:
 - **Pick locator** opens the configuration's kept browser (the one **Show browser** uses;
   it starts if needed and shows a blank page when no test has run in it yet) in Playwright's
   inspect mode. Click an element: the notification shows its locator, and **Insert at
-  cursor** puts it where you opened the menu. **Playwright: Cancel pick locator** stops it.
+  cursor** puts it where your cursor was when you opened the options. **Playwright: Cancel pick locator** stops it.
 
   ![Pick locator in the browser: the Order button is highlighted and a tooltip shows its locator, getByRole('button', { name: 'Order' })](docs/images/pick-locator.jpg)
 
@@ -290,10 +292,10 @@ Notes:
   message starts with the project in brackets, for example `[mobile] adds numbers: ...`.
 - With several configuration files, the one nearest to the test file is used.
 - Playwright below v1.38 produces a single warning and disables running.
-- A switch that also turns another option off says so in a notification. The marks in **More…** and **Options…** are
-  always current. Zed keeps the `ctrl-.` menu itself cached per cursor position, so the
-  `[x]` of **Watch test at cursor** can be old at the very same spot; move the cursor to
-  another line and the menu is refetched.
+- A switch that also turns another option off says so in a notification. The marks in
+  **Options** are always current. Zed keeps the `ctrl-.` menu itself cached per cursor
+  position, so an entry such as **Re-run last** can be missing at the very same spot; move
+  the cursor to another line and the menu is refetched.
 
 ### Three ways to run a test
 
@@ -645,9 +647,8 @@ offer it.
   of reusing one. The kept browser is closed by the action or by turning the option off;
   closing its last page by hand does not stop it (the next run simply opens a new page in
   it).
-- Zed caches the `ctrl-.` menu per cursor position, so the `[x]` of **Watch test at
-  cursor** can lag behind at an unchanged cursor; the confirmation notification shows the
-  real state.
+- Zed caches the `ctrl-.` menu per cursor position, so its entries can lag behind at an
+  unchanged cursor; the marks in **Options** are always current.
 - After an update or reinstall of the extension in the same Zed session, Zed keeps the
   Playwright server stopped until you run `editor: restart language server` (see
   [Install](#install)).
@@ -655,8 +656,8 @@ offer it.
   actions of the language server, because extension language servers cannot start a debug
   session. Locators are tried in the browser's DevTools console while paused; the VS Code
   extension's live highlighting of the locator under the cursor is not implemented.
-- Watch mode, pick locator and test recording are not implemented yet; see [docs/parity.md](docs/parity.md) for the status of every upstream
-  capability.
+- Test recording is not implemented yet; see [docs/parity.md](docs/parity.md) for the
+  status of every upstream capability.
 
 ## Getting help
 
@@ -732,8 +733,8 @@ After a Rust change run `zed: install dev extension` again, then
    | Cancel             | start two runs back to back                                                            | "cancelled" warning, then the second result                                                       |
    | Unsaved            | edit without saving, run                                                               | "unsaved changes" warning, saved file runs                                                        |
    | Update snapshots   | in `tests/helpers/shop.ts` change a product and save; run `product list matches the snapshot`; then **More…**, **Update snapshots of test at cursor** | fails, then passes; `products.txt` holds the new name (undo both files afterwards)                |
-   | Watch              | in `playground.spec.ts`, **More…**, **Watch file**, then save `tests/helpers/shop.ts`             | the three playground tests run again                                                              |
-   | Pick locator       | **Options…**, **[ ] Show browser**, run `orders with a name`, then **Pick locator** and click **Order** in the browser | notification with `getByRole('button', { name: 'Order' })`; **Insert at cursor** inserts it       |
+   | Watch              | in `playground.spec.ts`, **⚙ Options**, **[ ] Watch file**, then save `tests/helpers/shop.ts`             | the three playground tests run again                                                              |
+   | Pick locator       | **Options…**, **[ ] Show browser**, run `orders with a name`, then **⚙ Options**, **Pick locator** and click **Order** in the browser | notification with `getByRole('button', { name: 'Order' })`; **Insert at cursor** inserts it       |
    | Highlight locator  | after that run, cursor on the `getByLabel('Name')` line, **Highlight locator …**       | the Name field is outlined in the browser                                                         |
    | Trust remembered   | restart Zed, open the fixture                                                          | no question; lenses appear; the log shows `Zed trusts <path>; test discovery enabled without asking` |
    | Declined discovery | Zed before 0.218: restart Zed, open the fixture, click **Not now**                     | no lenses; `ctrl-.` offers only **Playwright: Enable test discovery**; using it brings the lenses |

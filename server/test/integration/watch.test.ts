@@ -54,13 +54,13 @@ afterAll(async () => {
 
 describe('watch', () => {
   it('offers toggles for the test at the cursor and the file', async () => {
-    expect(await titles(L.watched)).toEqual(expect.arrayContaining(['Playwright: [ ] Watch test at cursor', 'Playwright: [ ] Watch file']));
-    expect((await titles(0)).some((t) => t.includes('Watch test'))).toBe(false);
+    expect(await titles(L.watched)).toEqual(expect.arrayContaining(['Playwright: [ ] Watch "watched"', 'Playwright: [ ] Watch file']));
+    expect((await titles(0)).some((t) => t.includes('Watch "'))).toBe(false);
   });
 
   it('re-runs a watched test when its file is saved, at its new line', async () => {
     await client.execute('playwright.toggleWatch', [{ uri: uriOf(file('a.spec.ts')), line: L.watched, scope: 'test' }]);
-    expect(await titles(L.watched)).toEqual(expect.arrayContaining(['Playwright: [x] Watch test at cursor', 'Playwright: Stop watching (1)']));
+    expect(await titles(L.watched)).toEqual(expect.arrayContaining(['Playwright: [x] Watch "watched"', 'Playwright: Stop watching (1)']));
     fs.writeFileSync(file('a.spec.ts'), `// moved down\n${A}`);
     const log = await saveAndWaitForRun('a.spec.ts', undefined);
     expect(header(log)?.[3]).toBe('tests/a.spec.ts:5');
