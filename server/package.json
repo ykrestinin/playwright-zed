@@ -1,6 +1,6 @@
 {
   "name": "playwright-zed-lsp",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Language server for the Playwright Debugger Zed extension: discovers and runs Playwright tests in your workspace. Fork of playwright-zed-language-server by Radek Bednarik (community project, not affiliated with Microsoft)",
   "keywords": [
     "playwright",

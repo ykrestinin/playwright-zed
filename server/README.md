@@ -89,6 +89,13 @@ browser and exits) with `SIGKILL` five seconds later if needed. The automated su
 the kept browser headless by setting `PW_DEBUG_CONTROLLER_HEADLESS=1` in the server's
 environment, so it needs no display.
 
+Added in 0.10.0: re-run the failed tests, update snapshots, watch a test, describe or file and
+re-run it on save, pick a locator in the browser and highlight one from the code, the last
+result of a test on hover, workspace symbols for tests, and a results tab. For the tab the
+server writes `results.js` into the state directory; `node <state dir>/results.js <workspace
+root>` in a terminal follows every run live and, while it is open, replaces the notification
+at the end of a run.
+
 **Work in progress.** This is the first slice of the extension (detection, run at cursor,
 run file, re-run last, project selection, step marks, run output, the trace viewer and show browser). Expect breaking changes between minor versions; the extension pins the
 exact server version it was built against.

@@ -1,10 +1,10 @@
 id = "playwright-debugger"
 name = "Playwright Debugger"
-version = "0.9.0"
+version = "0.10.0"
 schema_version = 1
 snippets = ["./snippets/typescript.json", "./snippets/tsx.json", "./snippets/javascript.json"]
 authors = ["Yury Krestinin", "Radek Bednarik <radek.bednarik@tesena.com>"]
-description = "Run and debug Playwright tests in Zed: breakpoints in spec files, locators tried in the browser console while paused, run at cursor or file, project picker, step durations inline, run output, trace viewer, kept browser, plus 42 Playwright snippets. Based on Playwright Runner by Radek Bednarik. Community extension, not affiliated with or endorsed by Microsoft."
+description = "Run and debug Playwright tests in Zed: breakpoints in spec files, locators tried in the browser console while paused, run and watch from the line above a test, re-run failed tests, live results in the terminal panel, locator picker, project picker, step durations inline, trace viewer, kept browser, plus 42 Playwright snippets. Based on Playwright Runner by Radek Bednarik. Community extension, not affiliated with or endorsed by Microsoft."
 repository = "https://github.com/ykrestinin/playwright-zed"
 
 capabilities = [
