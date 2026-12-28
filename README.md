@@ -52,31 +52,37 @@ Contents: [Requirements](#requirements), [Install](#install), [What it does](#wh
 - Node.js 22 or newer on your `PATH` (Zed may also provide its own Node).
 - `@playwright/test` v1.38 or newer installed in your project, with browsers installed
   (`npx playwright install`).
+- To install from source, as described below: Git, and Rust installed with
+  [rustup](https://rustup.rs). Zed compiles the extension with it.
 
 ## Install
 
 The extension is not in the Zed extension registry yet, so install it from source:
 
-1. `rustup target add wasm32-wasip2`
-2. `cd server && npm install && npm run build`
-3. In Zed, run `zed: install dev extension` and pick this repository's root.
-   If you have Playwright Runner, the project this one is based on, installed as a dev
-   extension, uninstall it first; otherwise two Playwright language servers serve the same
-   files.
+1. Clone the repository somewhere it can stay; Zed uses the extension from that folder:
+   ```sh
+   git clone -b own-server https://github.com/ykrestinin/playwright-zed.git
+   ```
+2. Add the Rust target Zed builds extensions for:
+   ```sh
+   rustup target add wasm32-wasip2
+   ```
+3. In Zed, open the command palette (`cmd-shift-p` / `ctrl-shift-p`), run
+   `zed: install dev extension` and pick the cloned `playwright-zed` folder. The first build
+   takes about a minute. If Playwright Runner, the project this one is based on, is
+   installed, uninstall it first.
+4. Add `"code_lens": "on"` to your Zed settings to see the run buttons above tests; the
+   other optional settings are under [Settings](#settings).
 
-   Files that are already open when the extension is installed are picked up without
-   closing and reopening them (verified on Zed 1.24.2). One exception: after an **update, a
-   reinstall, or a rerun of `zed: install dev extension` in the same Zed session**, Zed keeps
-   the Playwright server stopped. It marks the server as manually stopped when the old
-   extension version unloads and never clears the mark, so no file is served, open before
-   or after. Run `editor: restart language server` from any TypeScript or JavaScript file of
-   the project, or restart Zed; closing and reopening files does not help. Tracked in Zed as
-   [zed-industries/zed#60405](https://github.com/zed-industries/zed/issues/60405) (the
-   remote variant of the same mechanism).
+There is nothing else to build: the extension installs its language server,
+`playwright-zed-lsp`, from npm on first use. To update, run `git pull` in the folder, then
+`zed: install dev extension` again and `editor: restart language server`. To change the
+server itself, see [Building from the repository](#building-from-the-repository).
 
-The extension installs the language server package `playwright-zed-lsp` from npm on first
-use. Nothing is bundled. To run a locally built server instead, see
-[Building from the repository](#building-from-the-repository).
+The restart is needed after every update or reinstall in a running Zed: it keeps the
+Playwright server stopped until then, and reopening files does not help
+([zed-industries/zed#60405](https://github.com/zed-industries/zed/issues/60405)). Restarting
+Zed works too.
 
 ## What it does
 
