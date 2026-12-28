@@ -92,6 +92,40 @@ export function writeSelection(dir: string, configPath: string, projects: string
 }
 
 // ---------------------------------------------------------------------------
+// Which configuration is in use where a folder has several
+// ---------------------------------------------------------------------------
+
+/** Per-user choice of the configuration in use, by group folder. */
+export const CONFIG_STORE_FILE = 'config-selection.json';
+
+/** The remembered configuration path per group folder; `{}` for a missing or malformed file. */
+export function readConfigChoices(dir: string): Record<string, string> {
+  const file = path.join(dir, CONFIG_STORE_FILE);
+  try {
+    if (!fs.lstatSync(file).isFile()) return {};
+    const store = JSON.parse(fs.readFileSync(file, 'utf8')) as { version?: unknown; folders?: unknown } | null;
+    if (!store || store.version !== 1 || !store.folders || typeof store.folders !== 'object') return {};
+    return Object.fromEntries(Object.entries(store.folders).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  } catch {
+    return {};
+  }
+}
+
+/** Remembers the choice for one folder, keeping the others. Directory `0700`, file `0600`. Throws on failure. */
+export function writeConfigChoice(dir: string, groupDir: string, configPath: string): void {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const store = { version: 1, folders: { ...readConfigChoices(dir), [groupDir]: configPath } };
+  const temp = path.join(dir, `${CONFIG_STORE_FILE}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`);
+  try {
+    fs.writeFileSync(temp, `${JSON.stringify(store, null, 2)}\n`, { mode: 0o600 });
+    fs.renameSync(temp, path.join(dir, CONFIG_STORE_FILE));
+  } catch (error) {
+    fs.rmSync(temp, { force: true });
+    throw error;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // One-boolean preference files: "Show trace viewer" (feature 008) and "Show browser" (feature 009)
 // ---------------------------------------------------------------------------
 

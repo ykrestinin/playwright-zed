@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildConfig, configForFile, findConfigs, isUnderTestDirs, resolvePlaywright } from '../../src/workspace';
+import { activeConfig, alternatives, buildConfig, configForFile, configLabel, findConfigs, groupConfigs, isActive, isConfigFile, isUnderTestDirs, resolvePlaywright } from '../../src/workspace';
 import type { PlaywrightConfig, Workspace } from '../../src/types';
 
 let root: string;
@@ -122,5 +122,64 @@ describe('configForFile', () => {
     const c = cfg('');
     expect(isUnderTestDirs(c, path.join(root, 'tests/x.spec.ts'))).toBe(true);
     expect(isUnderTestDirs(c, path.join(root, 'src/x.ts'))).toBe(false);
+  });
+});
+
+describe('several configurations', () => {
+  const make = (...files: string[]) => {
+    fakePlaywright('', '1.64.0');
+    return files.map((f) => buildConfig(write(f)) as PlaywrightConfig);
+  };
+  const names = (configs: PlaywrightConfig[]) => configs.map((c) => path.relative(root, c.configPath));
+  const ws = (configs: PlaywrightConfig[]) => ({ configs }) as unknown as Workspace;
+
+  it('recognizes other names than the standard one', () => {
+    for (const name of ['playwright.config.ts', 'playwright.staging.config.ts', 'playwright.load-sessions.config.mjs', 'playwright-ct.config.js', 'e2e.playwright.config.ts']) expect(isConfigFile(name), name).toBe(true);
+    for (const name of ['oxlint.config.ts', 'playwright.staging.ts', 'playwright.config.ts.bak', 'tsconfig.json']) expect(isConfigFile(name), name).toBe(false);
+  });
+
+  it('uses the standard one of a folder, else the first by name', () => {
+    const configs = make('e2e/playwright.provision.config.ts', 'e2e/playwright.config.js', 'e2e/playwright.config.ts', 'api/playwright.b.config.ts', 'api/playwright.a.config.ts');
+    groupConfigs(configs);
+    expect(names(configs.filter(isActive))).toEqual(['e2e/playwright.config.ts', 'api/playwright.a.config.ts']);
+  });
+
+  it('uses the remembered one while it exists, and keeps the one in use', () => {
+    const configs = make('playwright.config.ts', 'playwright.staging.config.ts');
+    groupConfigs(configs, { [root]: configs[1].configPath });
+    expect(names(configs.filter(isActive))).toEqual(['playwright.staging.config.ts']);
+    groupConfigs(configs, {});
+    expect(names(configs.filter(isActive))).toEqual(['playwright.staging.config.ts']);
+    const again = make('playwright.config.ts');
+    groupConfigs(again, { [root]: path.join(root, 'playwright.deleted.config.ts') });
+    expect(names(again.filter(isActive))).toEqual(['playwright.config.ts']);
+  });
+
+  it('keeps the configurations of a monorepo apart, and adds a subfolder of variants to its parent', () => {
+    const configs = make('playwright.config.ts', 'apps/shop/playwright.config.ts', 'apps/shop/configs/playwright.staging.config.ts');
+    groupConfigs(configs);
+    expect(names(configs.filter(isActive))).toEqual(['playwright.config.ts', 'apps/shop/playwright.config.ts']);
+    expect(names(alternatives(ws(configs), configs[1]))).toEqual(['apps/shop/playwright.config.ts', 'apps/shop/configs/playwright.staging.config.ts']);
+    configs[1].active = false;
+    configs[2].active = true;
+    expect(configForFile(ws(configs), path.join(root, 'apps/shop/tests/a.spec.ts'))).toBe(configs[2]);
+    expect(activeConfig(ws(configs), configs[1])).toBe(configs[2]);
+  });
+
+  it('finds a configuration by its test directories when it lies beside the tests', () => {
+    const configs = make('configs/playwright.config.ts');
+    groupConfigs(configs);
+    configs[0].testDirs = [path.join(root, 'tests')];
+    expect(configForFile(ws(configs), path.join(root, 'tests/a.spec.ts'))).toBe(configs[0]);
+    expect(configForFile(ws(configs), path.join(root, 'src/app.ts'))).toBeNull();
+  });
+
+  it('labels them shortly, and by file name when two labels would be equal', () => {
+    const configs = make('playwright.config.ts', 'playwright.load-sessions.config.ts', 'playwright-ct.config.ts', 'configs/playwright.staging.config.ts');
+    groupConfigs(configs);
+    expect(configs.map((c) => configLabel(c, configs))).toEqual(['default', 'load-sessions', 'ct', 'configs/playwright.staging.config.ts']);
+    const twins = make('x/playwright.config.ts', 'x/playwright.config.js');
+    groupConfigs(twins);
+    expect(twins.map((c) => configLabel(c, twins))).toEqual(['playwright.config.ts', 'playwright.config.js']);
   });
 });

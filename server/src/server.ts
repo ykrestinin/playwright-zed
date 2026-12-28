@@ -39,6 +39,7 @@ import {
   COMMAND_SHOW_MORE,
   COMMAND_SHOW_OPTIONS,
   COMMAND_TOGGLE_OPTIONS,
+  COMMAND_SELECT_CONFIG,
   countSelectedTests,
   describeTarget,
   failedTargets,
@@ -53,18 +54,18 @@ import { DebugControllerClient, locatorAt } from './controller';
 import { describeItem, resolveTargets, sameItem, toggleItem, triggeredItems, type WatchItem } from './watch';
 import { runList } from './discovery';
 import { allSelected, isTestSelected, parseProjectsSetting, resolveSelection, selectAll, toggleProject } from './selection';
-import { readBrowserPreference, readSelections, readTracePreference, stateDir, writeBrowserPreference, writeSelection, writeTracePreference } from './store';
+import { readBrowserPreference, readConfigChoices, readSelections, readTracePreference, stateDir, writeBrowserPreference, writeConfigChoice, writeSelection, writeTracePreference } from './store';
 import { BrowserServers, bothOnKey, parseReuseBrowserSetting, resolveBrowserPreference } from './browser';
 import { ViewerSessions, latestTraceFor, parseShowTraceSetting, resolveTracePreference, showOutcomeWarning, traceToOpen } from './trace';
 import { DISCOVERY_NOT_NOW, DISCOVERY_RUN, Reporter, failureLabel } from './reporting';
-import { RunManager, emptyCounts, summarize } from './runner';
+import { RunManager, emptyCounts, stripAnsi, summarize } from './runner';
 import { applyEvent, clearFile, createMarks, endRun, hintsFor, startRun as beginMarks } from './marks';
 import { LiveRun, liveFiles, takeRerunRequest, viewerOpen, writeLauncher } from './live';
 import { formatRunLog, runLogFor, writeRunLog } from './output';
 import { editorHasTrustGate } from './trust';
 import type { BrowserPreference, DiscoveredTest, PlaywrightConfig, ProjectSelection, RunRequest, RunResult, RunTrigger, TestLocation, TracePreference, Workspace } from './types';
 import { formatVersion } from './version';
-import { buildConfig, configForFile, findConfigs, isConfigFile, isUnderTestDirs } from './workspace';
+import { activeConfig, alternatives, buildConfig, configForFile, configLabel, configTitle, findConfigs, groupConfigs, groupDirOf, isActive, isConfigFile, isUnderTestDirs } from './workspace';
 
 const CODE_ACTION_KIND = 'source.playwright';
 const STATUS_REQUEST = 'playwright/status';
@@ -243,6 +244,10 @@ async function discoverWorkspace(ws: Workspace): Promise<void> {
     }
     ws.configs.push(config);
   }
+  groupConfigs(ws.configs, readConfigChoices(stateDir()));
+  for (const config of ws.configs) {
+    if (config.supported && !isActive(config)) reporter.info(`playwright: ${config.configPath} is not in use (${configTitle(activeConfig(ws, config))} is); choose it under Options`);
+  }
   if (ws.configs.length === 0) {
     reporter.info(`playwright: no Playwright configuration found in ${ws.rootPath}`);
   }
@@ -279,10 +284,10 @@ function isCurrent(ws: Workspace): boolean {
   return workspaces.get(ws.rootPath) === ws;
 }
 
-/** Runs `--list` for every supported config of an enabled workspace, then refreshes lenses. */
+/** Runs `--list` for every config in use of an enabled workspace, then refreshes lenses. */
 async function discoverEnabled(ws: Workspace): Promise<void> {
   for (const config of ws.configs) {
-    if (config.supported) await discoverConfig(config);
+    if (isActive(config)) await discoverConfig(config);
   }
   await reporter.refreshCodeLenses();
   // Feature 007: files the editor opened before discovery finished are served from now on
@@ -644,15 +649,17 @@ documents.onDidSave((event) => {
       if (added) {
         ws.configs.push(added);
         warnUnsupported(ws);
-        if (added.supported && ws.discovery === 'enabled') {
-          await discoverConfig(added);
-          changed = true;
+        // Another configuration of the folder stays in use; the new one becomes a choice.
+        groupConfigs(ws.configs, readConfigChoices(stateDir()));
+        changed = true;
+        if (ws.discovery === 'enabled') {
+          for (const config of ws.configs) if (isActive(config) && config.rootDir === null) await discoverConfig(config);
         }
       }
     }
     if (ws.discovery !== 'enabled') return;
     for (const config of ws.configs) {
-      if (!config.supported) continue;
+      if (!isActive(config)) continue;
       if (file === config.configPath || isUnderTestDirs(config, file)) {
         await discoverConfig(config);
         changed = true;
@@ -787,6 +794,8 @@ function menuAt({ uri, line, character }: MenuPosition): { main: CodeAction[]; m
     if (browserPreference.enabled || browsers.has(owner.ws.rootPath)) more.push(action('Playwright: Close all browsers', COMMAND_CLOSE_ALL_BROWSERS, [{ uri }]));
     options.push(action(`Playwright: [${tracePreference.enabled ? 'x' : ' '}] Show trace viewer`, COMMAND_TOGGLE_TRACE_VIEWER, [{ uri }]));
     options.push(action(`Playwright: [${browserPreference.enabled ? 'x' : ' '}] Show browser`, COMMAND_TOGGLE_SHOW_BROWSER, [{ uri }]));
+    const group = alternatives(owner.ws, owner.config);
+    if (group.length >= 2) options.push(action(`Playwright: Configuration: ${configLabel(owner.config, group)}…`, COMMAND_SELECT_CONFIG, [{ uri }]));
     // Feature 005: the project picker, one entry per project.
     if (owner.config.projects.length >= 2) {
       for (const name of owner.config.projects) {
@@ -889,7 +898,7 @@ async function openSubmenu(which: 'more' | 'options', position: MenuPosition): P
 
 // Every discovered test as a workspace symbol, for the editor's project symbol search.
 connection.onWorkspaceSymbol((params) => {
-  const configs = [...workspaces.values()].filter((ws) => ws.discovery === 'enabled').flatMap((ws) => ws.configs);
+  const configs = [...workspaces.values()].filter((ws) => ws.discovery === 'enabled').flatMap((ws) => ws.configs.filter(isActive));
   return testSymbols(configs, params.query);
 });
 
@@ -933,6 +942,7 @@ const LENS_LABELS: [RegExp, string][] = [
   [/\] Show trace viewer$/, '] trace'],
   [/\] Show browser$/, '] browser'],
   [/^Select all projects$/, 'all projects'],
+  [/^Configuration: /, 'config: '],
 ];
 
 /**
@@ -1016,12 +1026,18 @@ function writeLog(ws: Workspace, request: RunRequest, result: RunResult | null, 
 // Commands
 // ---------------------------------------------------------------------------
 
-async function startRun(ws: Workspace, location: TestLocation, config: PlaywrightConfig, trigger: RunTrigger, updateSnapshots = false): Promise<void> {
+async function startRun(ws: Workspace, location: TestLocation, requested: PlaywrightConfig, trigger: RunTrigger, updateSnapshots = false): Promise<void> {
+  // A repeated run follows the configuration chosen since, as it follows the selected projects.
+  const config = activeConfig(ws, requested);
   const displayFile = path.relative(config.configDir, location.file);
   const target = describeTarget(location, config, trigger);
   const multiProject = config.projects.length >= 2;
   // Count of discovered specs in the target that run in a selected project (feature 005).
   const count = countSelectedTests(config.tests, location, config.selection);
+  if (count === 0 && config !== requested) {
+    reporter.showWarning(`Playwright: no tests in ${target} with ${configTitle(config)}, the configuration in use now`);
+    return;
+  }
   if (count === 0 && multiProject) {
     reporter.showWarning(
       `Playwright: no tests in ${target} run in the selected project(s) ${config.selection.projects.join(', ')}; change the selection from the code actions menu.`,
@@ -1058,7 +1074,9 @@ async function startRun(ws: Workspace, location: TestLocation, config: Playwrigh
   takeRerunRequest(resultsFiles); // this run answers it
   watchRerunRequests();
   const projectsNote = multiProject ? ` [${request.projects.join(', ')}]` : '';
-  const live = new LiveRun(resultsFiles.live, `${target}${projectsNote}`, inTab, new Date(request.startedAt), (problem) =>
+  const group = alternatives(ws, config);
+  const configNote = group.length >= 2 ? ` (${configLabel(config, group)})` : '';
+  const live = new LiveRun(resultsFiles.live, `${target}${configNote}${projectsNote}`, inTab, new Date(request.startedAt), (problem) =>
     reporter.log(`playwright: run ${request.id} could not write ${resultsFiles.live}: ${problem}`),
   );
 
@@ -1198,9 +1216,10 @@ function notPlaywright(uri: string): void {
   const file = toPath(uri) ?? uri;
   const ws = toPath(uri) ? workspaceForFile(file) : null;
   const supported = ws ? configForFile(ws, file) : null;
-  if (supported) {
+  if (ws && supported) {
+    const other = alternatives(ws, supported).length >= 2 ? ', or choose another configuration under "Options…" in the code actions menu' : '';
     reporter.showWarning(
-      `Playwright: ${path.basename(file)} is not a test file of ${path.basename(supported.configPath)}; run from a file that Playwright lists for that configuration.`,
+      `Playwright: ${path.basename(file)} is not a test file of ${path.basename(supported.configPath)}; run from a file that Playwright lists for that configuration${other}.`,
     );
     return;
   }
@@ -1293,7 +1312,7 @@ function scheduleWatchRun(ws: Workspace, savedFile: string): void {
 async function runWatched(ws: Workspace, savedFiles: Set<string>): Promise<void> {
   const watches = ws.watches ?? [];
   for (const config of ws.configs) {
-    if (!config.supported) continue;
+    if (!isActive(config)) continue;
     const items: WatchItem[] = [];
     for (const saved of savedFiles) {
       for (const item of triggeredItems(watches, config, saved)) if (!items.some((i) => sameItem(i, item))) items.push(item);
@@ -1671,8 +1690,93 @@ async function selectAllProjectsCommand(uri: string, quiet = false): Promise<voi
   await applySelectionChange(owner.config, selectAll(owner.config.projects), quiet);
 }
 
+/**
+ * Asks which configuration of the group is in use, one button per configuration. Like the
+ * submenus, only one such message is on screen, and the caller must not await the answer.
+ */
+async function chooseConfig(uri: string): Promise<void> {
+  const owner = configForDocument(uri);
+  if (!owner) return notPlaywright(uri);
+  const { ws, config } = owner;
+  const group = alternatives(ws, config);
+  if (group.length < 2) return reporter.showInfo(`Playwright: ${configTitle(config)} is the only configuration here`);
+  const key = `config:${groupDirOf(config)}`;
+  if (openSubmenus.has(key)) return reporter.showInfo('Playwright: the list of configurations is already open');
+  openSubmenus.set(key, { uri, line: 0, character: 0 });
+  let choice: string | null;
+  const label = (c: PlaywrightConfig) => `[${c === config ? 'x' : ' '}] ${configTitle(c)}`;
+  try {
+    const folder = path.relative(ws.rootPath, groupDirOf(config)).split(path.sep).join('/') || path.basename(ws.rootPath);
+    choice = await reporter.ask(`Playwright: configuration for the tests of ${folder}`, ...group.map(label));
+  } finally {
+    openSubmenus.delete(key);
+  }
+  const target = group.find((c) => label(c) === choice);
+  if (target) await switchConfig(ws, target);
+}
+
+/**
+ * Puts another configuration of the group in use. Its tests are discovered first: when it does
+ * not load (a missing environment variable, say), the current one simply stays.
+ */
+async function switchConfig(ws: Workspace, target: PlaywrightConfig): Promise<void> {
+  if (isActive(target)) return;
+  const title = configTitle(target);
+  reporter.log(`playwright: loading ${target.configPath}`);
+  const error = await runList(target);
+  if (!isCurrent(ws)) return;
+  const previous = activeConfig(ws, target);
+  if (error) {
+    reporter.log(`playwright: test discovery failed for ${target.configPath}\n${error}`);
+    // The first line is the command.
+    const reason = stripAnsi(error).split('\n').slice(1).find((line) => line.trim() !== '')?.trim() ?? 'unknown error';
+    reporter.showError(`Playwright: could not load ${title}, ${configTitle(previous)} stays in use: ${reason}`);
+    return;
+  }
+  if (previous === target) return;
+  reconcileSelection(target);
+  previous.active = false;
+  target.active = true;
+  try {
+    writeConfigChoice(stateDir(), groupDirOf(target), target.configPath);
+  } catch (failure) {
+    reporter.log(`playwright: could not remember the configuration in ${stateDir()}: ${(failure as Error).message}`);
+  }
+  // What belongs to a test rather than to the configuration moves along.
+  if (expandedOptions?.configPath === previous.configPath) expandedOptions = { ...expandedOptions, configPath: target.configPath };
+  const isListed = (w: WatchItem) => (w.titlePath === null ? target.tests.some((t) => t.file === w.file) : resolveTargets([w], target).missing.length === 0);
+  const moved = (ws.watches ?? []).map((w) => (w.configPath === previous.configPath ? { ...w, configPath: target.configPath } : w));
+  const gone = moved.filter((w) => w.configPath === target.configPath && !isListed(w));
+  ws.watches = moved.filter((w) => !gone.includes(w));
+  ws.results?.clear(); // the hover does not say which configuration a result is from
+  const pick = picks.get(previous.configPath);
+  if (pick) {
+    picks.delete(previous.configPath);
+    await pick.client.setMode('none').catch(() => undefined);
+    pick.client.close();
+  }
+  reporter.info(`playwright: discovered ${target.tests.length} test(s) via ${target.configPath}, now in use instead of ${previous.configPath}`);
+  const dropped = gone.length > 0 ? `; stopped watching ${gone.map((w) => describeItem(w, target)).join(', ')}, which it does not list` : '';
+  reporter.showInfo(`Playwright: using ${title}, ${target.tests.length} test(s)${dropped}`);
+  refreshLensRows();
+}
+
+async function selectConfigCommand(uri: string, title?: string): Promise<void> {
+  const gated = gatedWorkspace(uri);
+  if (gated) return refuseNotEnabled(gated);
+  if (title === undefined) {
+    void chooseConfig(uri).catch((error) => reporter.showError(`Playwright: ${(error as Error).message}`));
+    return;
+  }
+  const owner = configForDocument(uri);
+  if (!owner) return notPlaywright(uri);
+  const target = alternatives(owner.ws, owner.config).find((c) => configTitle(c) === title);
+  if (target) await switchConfig(owner.ws, target);
+  else reporter.showWarning(`Playwright: ${title} is not a configuration of ${path.basename(groupDirOf(owner.config))}`);
+}
+
 async function runCommand(command: string, args: unknown[] | undefined): Promise<void> {
-  const arg = (args?.[0] ?? {}) as { uri?: string; line?: number; character?: number; project?: string; scope?: string; locator?: string; quiet?: boolean; lensLine?: number };
+  const arg = (args?.[0] ?? {}) as { uri?: string; line?: number; character?: number; project?: string; scope?: string; locator?: string; config?: string; quiet?: boolean; lensLine?: number };
   if (typeof arg.uri === 'string' && typeof arg.lensLine === 'number') lensClick = { uri: arg.uri, line: arg.lensLine, at: Date.now() };
   try {
     switch (command) {
@@ -1760,6 +1864,10 @@ async function runCommand(command: string, args: unknown[] | undefined): Promise
         if (typeof arg.uri === 'string') await selectAllProjectsCommand(arg.uri, arg.quiet);
         else reporter.showError('Playwright: select all projects needs a document');
         break;
+      case COMMAND_SELECT_CONFIG:
+        if (typeof arg.uri === 'string') await selectConfigCommand(arg.uri, arg.config);
+        else reporter.showError('Playwright: choosing a configuration needs a document');
+        break;
       case COMMAND_ENABLE_DISCOVERY: {
         const file = typeof arg.uri === 'string' ? toPath(arg.uri) : null;
         const ws = file ? workspaceForFile(file) : null;
@@ -1815,6 +1923,7 @@ connection.onRequest(STATUS_REQUEST, () =>
       configPath: c.configPath,
       playwrightVersion: formatVersion(c.playwrightVersion),
       supported: c.supported,
+      active: isActive(c),
       rootDir: c.rootDir,
       testDirs: c.testDirs,
       discoveryState: c.discoveryState,

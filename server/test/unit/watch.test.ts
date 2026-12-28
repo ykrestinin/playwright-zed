@@ -4,7 +4,7 @@ import type { DiscoveredTest, PlaywrightConfig } from '../../src/types';
 
 const CFG = '/w/playwright.config.ts';
 const t = (file: string, line: number, titlePath: string[]): DiscoveredTest => ({ file, line, column: 5, title: titlePath.at(-1) as string, titlePath, describeLines: [], projects: ['chromium'] });
-const config = { configPath: CFG, configDir: '/w', tests: [t('/w/tests/a.spec.ts', 3, ['adds']), t('/w/tests/a.spec.ts', 9, ['math', 'subtracts']), t('/w/tests/b.spec.ts', 4, ['logs in'])] } as unknown as PlaywrightConfig;
+const config = { configPath: CFG, configDir: '/w', testDirs: ['/w/tests'], tests: [t('/w/tests/a.spec.ts', 3, ['adds']), t('/w/tests/a.spec.ts', 9, ['math', 'subtracts']), t('/w/tests/b.spec.ts', 4, ['logs in'])] } as unknown as PlaywrightConfig;
 const test = (file: string, titlePath: string[]): WatchItem => ({ configPath: CFG, file, titlePath });
 const whole = (file: string): WatchItem => ({ configPath: CFG, file, titlePath: null });
 

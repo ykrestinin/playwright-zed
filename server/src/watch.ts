@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import { isWithin } from './workspace';
+import { isUnderTestDirs, isWithin } from './workspace';
 import type { PlaywrightConfig, TestTarget } from './types';
 
 /**
@@ -36,7 +36,7 @@ export function describeItem(item: WatchItem, config: Pick<PlaywrightConfig, 'co
 
 /**
  * The items a save triggers, as upstream does: saving a test file re-runs what is watched in that
- * file; saving any other file under the configuration's directory (a helper, a page object, the
+ * file; saving any other file under the configuration's directory or test directories (a helper, a page object, the
  * application) re-runs everything watched for that configuration.
  */
 export function triggeredItems(items: WatchItem[], config: PlaywrightConfig, savedFile: string): WatchItem[] {
@@ -44,7 +44,7 @@ export function triggeredItems(items: WatchItem[], config: PlaywrightConfig, sav
   if (mine.length === 0) return [];
   const isTestFile = config.tests.some((t) => t.file === savedFile);
   if (isTestFile) return mine.filter((i) => i.file === savedFile);
-  return isWithin(config.configDir, savedFile) ? mine : [];
+  return isWithin(config.configDir, savedFile) || isUnderTestDirs(config, savedFile) ? mine : [];
 }
 
 /** The 1-based title line of the watched test or describe in the latest discovery. */

@@ -41,6 +41,10 @@ export interface ProjectSelection {
 export interface PlaywrightConfig {
   configPath: string;
   configDir: string;
+  /** The folder this configuration competes for with the others of its group (workspace.ts `groupConfigs`); its own when absent. */
+  groupDir?: string;
+  /** False while another configuration of the group is in use: nothing of this one is loaded or run then. */
+  active?: boolean;
   /** Resolved `.../node_modules/@playwright/test/cli.js`. */
   playwrightCli: string;
   playwrightVersion: Version;

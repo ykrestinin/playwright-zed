@@ -30,6 +30,14 @@ describe has code lenses for its own entries (watch, show trace), and `⚙ Optio
 (`playwright.toggleOptions`, `[{ uri, line }]`) unfolds the shared ones on that line, one line
 at a time.
 
+Configurations: every `*playwright*.config.*` counts. Those of one folder, and variants in
+subfolders without a standard `playwright.config.*`, form a group with one configuration in
+use, the standard one by default; the others are not loaded until chosen. A group of two or
+more offers `Playwright: Configuration: <name>…` (`playwright.selectConfig`, `[{ uri }]` asks
+with one button per configuration, `[{ uri, config }]` with a path relative to the group's
+folder switches directly). The choice is stored per folder in `config-selection.json` under
+the state directory named below.
+
 Project selection: in a configuration with two or more projects the server offers one code
 action per project (`Playwright: [x] chromium`, `Playwright: [ ] firefox`, ...) backed by the
 command `playwright.toggleProject` (`[{ uri, project }]`), plus `Playwright: Select all

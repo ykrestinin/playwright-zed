@@ -79,7 +79,9 @@ use. Nothing is bundled. To run a locally built server instead, see
 ## What it does
 
 - Detects Playwright workspaces (any `playwright.config.{ts,js,mts,mjs,cts,cjs}` with
-  `@playwright/test` v1.38 or newer resolvable next to it, monorepos included).
+  `@playwright/test` v1.38 or newer resolvable next to it, monorepos included), and lets you
+  choose between several configurations such as `playwright.staging.config.ts` (see
+  [Configurations](#configurations)).
 - Runs nothing from a folder until it is trusted, because test discovery executes the
   workspace's Playwright configuration and test files. On Zed 0.218 or newer, trusting the
   folder in Zed is enough; older Zed releases get a question once per workspace and session.
@@ -168,7 +170,7 @@ outside the repository:
 | Windows | `%LOCALAPPDATA%\playwright-zed-language-server\`                    |
 
 Set `PLAYWRIGHT_ZED_STATE_DIR` in the environment Zed starts from to move it. The folder
-holds `project-selection.json`, `trace-viewer.json`, `show-browser.json` and a `runs/`
+holds `project-selection.json`, `config-selection.json`, `trace-viewer.json`, `show-browser.json` and a `runs/`
 folder with the latest run output per workspace, and `results.js` for the
 [results tab](#results-in-the-terminal-panel-optional). The folder keeps Playwright Runner's
 name, so choices made with Playwright Runner carry over.
@@ -295,7 +297,7 @@ Notes:
 - A failing test leaves an error marker at the failing line until you edit the file or run
   again. With two or more projects, each failing project gets its own marker and the
   message starts with the project in brackets, for example `[mobile] adds numbers: ...`.
-- With several configuration files, the one nearest to the test file is used.
+- With several configuration files, see [Configurations](#configurations) for which one is used.
 - Playwright below v1.38 produces a single warning and disables running.
 - A switch that also turns another option off says so in a notification. The marks in
   **Options** are always current. Zed keeps the `ctrl-.` menu itself cached per cursor
@@ -321,6 +323,37 @@ debugging and for a real terminal. The ▷ button shows tasks only, so the proje
 the other **Playwright:** actions are in `ctrl-.`, not behind ▷. Zed lists a task and its
 **debug:** variant side by side and an extension's language server cannot start a debug
 session, so this split cannot be folded into one entry.
+
+### Configurations
+
+In a monorepo every folder with its own `playwright.config.*` works by itself: a test uses
+the nearest one above it. A configuration in a folder beside its tests
+(`configs/playwright.config.ts` with `testDir: '../tests'`) is found by its test directory.
+
+A folder can also hold several, for example:
+
+```text
+e2e/playwright.config.ts
+e2e/playwright.load-sessions.config.ts
+e2e/playwright.provision.config.ts
+e2e/playwright.staging.config.ts
+```
+
+One of them is in use at a time, and it is the standard `playwright.config.*` until you
+choose another. **⚙ Options** above a test shows it as `config: default…`, and **Options…**
+in the `ctrl-.` menu of any file of the folder as **Configuration: default…**; both open the
+list. Every file named `*playwright*.config.*` is listed. The others are not loaded and
+nothing of them runs until you choose them, since they may prepare data or point at a shared
+environment.
+
+After a switch, the run lenses, the projects, watched tests and **Re-run last** all follow
+the configuration now in use, and the results tab names it with each run. A configuration
+that does not load, say because an environment variable is missing, is reported with its
+error and the previous one stays. The choice is remembered per folder in
+`config-selection.json` under the state directory listed in [Settings](#settings).
+
+Debugging and the other [tasks](#task-examples) do not follow this choice; give a task its
+own `-c`.
 
 ### Projects
 
@@ -571,6 +604,9 @@ Notes:
 
 - `--project=chromium` takes a project name from your `playwright.config.*`; the
   extension's project picker does not reach tasks.
+- For another configuration add `-c`, and for a subfolder of a monorepo set `cwd`:
+  `"args": ["playwright", "test", "-c", "playwright.staging.config.ts", "$ZED_FILE:$ZED_ROW"]`
+  with `"cwd": "$ZED_WORKTREE_ROOT/e2e"`. The **debug:** entry takes both over.
 - **Playwright CLI: tests matching selection** is listed only while text is selected, and
   works best with a test title or a tag such as `@smoke`.
 - `--last-failed` needs Playwright 1.44 or newer.

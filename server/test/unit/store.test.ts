@@ -4,14 +4,17 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   BROWSER_STORE_FILE,
+  CONFIG_STORE_FILE,
   STATE_SUBDIR,
   STORE_FILE,
   TRACE_STORE_FILE,
   readBrowserPreference,
+  readConfigChoices,
   readSelections,
   readTracePreference,
   stateDir,
   writeBrowserPreference,
+  writeConfigChoice,
   writeSelection,
   writeTracePreference,
 } from '../../src/store';
@@ -167,5 +170,20 @@ describe('show browser preference store (feature 009)', () => {
     writeBrowserPreference(dir, false);
     expect(readBrowserPreference(dir)?.showBrowser).toBe(false);
     expect(JSON.parse(fs.readFileSync(path.join(dir, BROWSER_STORE_FILE), 'utf8'))).toMatchObject({ version: 1, showBrowser: false });
+  });
+});
+
+describe('the configuration in use', () => {
+  it('is remembered per folder; a missing or malformed file reads as no choice', () => {
+    const dir = path.join(tempDir(), 'state');
+    expect(readConfigChoices(dir)).toEqual({});
+    writeConfigChoice(dir, '/repo/a', CONFIG_A);
+    writeConfigChoice(dir, '/repo/b', CONFIG_B);
+    expect(readConfigChoices(dir)).toEqual({ '/repo/a': CONFIG_A, '/repo/b': CONFIG_B });
+    expect(fs.readdirSync(dir)).toEqual([CONFIG_STORE_FILE]);
+    for (const bad of ['{nope', '{"version":2,"folders":{"/a":"b"}}', '{"version":1,"folders":{"/a":1}}']) {
+      fs.writeFileSync(path.join(dir, CONFIG_STORE_FILE), bad);
+      expect(readConfigChoices(dir)).toEqual({});
+    }
   });
 });
