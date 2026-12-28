@@ -4,9 +4,10 @@ A [Zed](https://zed.dev) extension that runs, debugs and manages
 [Playwright](https://playwright.dev) end-to-end tests from the editor.
 
 Playwright Debugger is a fork of [Playwright Runner](https://github.com/radekBednarik/playwright-zed)
-by Radek Bednarik, extended with breakpoint debugging, locator tuning while paused and
-Playwright snippets. It ships its own build of the language server as the npm package
-`playwright-zed-lsp`; everything else that Playwright Runner does works the same way here.
+by Radek Bednarik. It adds breakpoint debugging, watch mode, a locator picker, live results
+in the terminal panel, re-running failed tests, snapshot updates, a choice between several
+Playwright configurations, and Playwright snippets. It ships its own language server, a fork
+of Playwright Runner's, as the npm package `playwright-zed-lsp`.
 Install only one of the two extensions: both start a Playwright language server on the same
 files. The goal is feature parity with the
 [Playwright VS Code extension](https://github.com/microsoft/playwright-vscode), delivered
@@ -17,10 +18,11 @@ Playwright Runner's documentation with screenshots, which applies to the shared 
 https://radekbednarik.github.io/playwright-zed/
 
 **Work in progress.** Today the extension runs a test, a `describe` group or a file from
-the editor, re-runs the last run, picks the Playwright projects (browsers) a run uses,
-shows the executing step and per-step durations inline, opens the full run output, records
-traces and opens them in Playwright's trace viewer, runs tests in a visible browser
-that stays open between runs, debugs tests with breakpoints through Zed's JavaScript
+the editor, re-runs the last run, the failed tests or, on save, what you watch, picks the
+Playwright configuration and projects (browsers) a run uses, shows the executing step and
+per-step durations inline, shows results live in the terminal panel, records traces and
+opens them in Playwright's trace viewer, runs tests in a visible browser that stays open
+between runs, picks locators in it, debugs tests with breakpoints through Zed's JavaScript
 debugger, and adds Playwright snippets. The remaining upstream capabilities are listed with their
 status in [docs/parity.md](docs/parity.md). Expect rough edges, breaking changes between
 minor versions, and gaps compared to the VS Code extension. Bug reports and feedback are
@@ -87,8 +89,10 @@ use. Nothing is bundled. To run a locally built server instead, see
   folder in Zed is enough; older Zed releases get a question once per workspace and session.
 - Discovers tests through Playwright's own `--list` and shows **Run test** and
   **Run describe** code lenses above each test and group.
-- **Run test at cursor**, **Run describe at cursor**, **Run file** and **Re-run last** as
-  code actions (`ctrl-.` / `cmd-.`).
+- **Run test at cursor**, **Run describe at cursor**, **Run file**, **Re-run last** and
+  **Re-run failed** as code actions (`ctrl-.` / `cmd-.`), and **Update snapshots** behind
+  **More…**.
+- **watch** next to a run lens re-runs that test or describe when you save.
 - Picks the Playwright projects (browsers) to run in, one, several or all, from the same
   menu; the choice is remembered per config across restarts, and a folder default can be
   set in Zed settings (see [Projects](#projects)).
@@ -99,11 +103,15 @@ use. Nothing is bundled. To run a locally built server instead, see
   the end of its line; afterwards every step line shows how long it took (`2003ms`, or
   `2003ms (ran 2×)` when the line ran in two projects). The labels are inlay hints, see
   [Settings](#settings).
+- With one task, a terminal tab follows every run live and takes the place of the
+  notifications (see [Results in the terminal panel](#results-in-the-terminal-panel-optional)).
+  Hovering over a test's title shows its last result.
 - **Show last run output** opens the complete output of the latest run (the command line,
   Playwright's own report, everything the test printed) in an editor tab.
 - **Show trace viewer** records a trace for every run and opens Playwright's trace viewer
   for it; **Show browser** runs tests in a visible browser window that stays open between
-  runs, and **Close all browsers** closes it (see [Usage](#usage)).
+  runs, and **Close all browsers** closes it (see [Usage](#usage)). **Pick locator** takes a
+  locator from that window into your test.
 - Debugs tests with breakpoints: every Zed task that runs `npx playwright test` gets a
   **debug:** variant that runs under Zed's JavaScript debugger, and a headed debug run
   gives the browser's DevTools console Playwright's `playwright` object for trying
@@ -218,7 +226,7 @@ The **Playwright CLI:** entries at the top come from your own tasks, see
 actions in the menu. **Playwright: More…** and **Playwright: Options…** open a
 notification with a button for each remaining entry: rarer actions (update snapshots,
 the last run's output, closing browsers) and the options (watching the test or the file, trace
-viewer, browser, projects, a test's trace, picking a locator). When only one rarer action applies, it is shown in the menu itself.
+viewer, browser, configuration, projects, a test's trace, picking a locator). When only one rarer action applies, it is shown in the menu itself.
 
 ![The lenses above a test: Run test, watch (on) and Options](docs/images/options-lens.jpg)
 
@@ -246,6 +254,7 @@ which opens the same options as a list; close that with its **×**.
 | Pick a locator in the browser    | **⚙ Options**, **Pick locator**, click an element in the browser                    |
 | Highlight a locator              | `ctrl-.` on a line with `getBy…`/`locator(…)` while a browser is open               |
 | Enable discovery after "Not now" | `ctrl-.` in any file of that folder, **Playwright: Enable test discovery**         |
+| Choose the configuration         | **⚙ Options**, **config: …**, when a folder has several                             |
 | Choose the projects (browsers)   | `ctrl-.` in any file of the config, **Options…**, **[ ] <project>**                 |
 | Run in every project             | `ctrl-.`, **Options…**, **Select all projects**                                    |
 | Read the full output of a run    | `ctrl-.` after a run, **More…**, **Show last run output**                          |
@@ -730,6 +739,8 @@ offer it.
   actions of the language server, because extension language servers cannot start a debug
   session. Locators are tried in the browser's DevTools console while paused; the VS Code
   extension's live highlighting of the locator under the cursor is not implemented.
+- One [configuration](#configurations) per folder is in use at a time; the VS Code extension
+  can keep several enabled.
 - Test recording is not implemented yet; see [docs/parity.md](docs/parity.md) for the
   status of every upstream capability.
 

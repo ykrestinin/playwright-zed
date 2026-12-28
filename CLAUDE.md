@@ -1,6 +1,8 @@
-# Playwright Runner
+# Playwright Debugger
 
-Zed extension that mirrors the Playwright VS Code extension. Rust/WASM shell at the root,
+Fork of Radek Bednarik's Playwright Runner (`radekBednarik/playwright-zed`), id
+`playwright-debugger`. Work happens on `own-server`, the default branch; `main` stays a copy
+of the original. Zed extension that mirrors the Playwright VS Code extension. Rust/WASM shell at the root,
 Node language server in `server/`, sample project in `fixtures/sample-project/`.
 
 ## Governance and workflow
@@ -9,10 +11,10 @@ Node language server in `server/`, sample project in `fixtures/sample-project/`.
 - Features follow Spec Kit: `specs/<nnn>-<name>/` holds spec, plan, research, contracts,
   tasks, quickstart and the verification record. Parity with upstream is tracked in
   `docs/parity.md`.
-- Never bundle the language server; the shell installs `playwright-zed-language-server`
+- Never bundle the language server; the shell installs `playwright-zed-lsp`
   from npm. `npm publish` and anything else outward-facing needs the owner's explicit OK.
-- The documentation site (`site/`) deploys to GitHub Pages from `main` through
-  `.github/workflows/docs-site.yml`; Pages settings and merges are the owner's.
+- The documentation site (`site/`) and `.github/workflows/docs-site.yml` are the original
+  project's; this fork documents itself in `README.md` and does not publish a site.
 
 ## Commands
 
@@ -23,6 +25,9 @@ cd site && npm ci && npm run check && npm run build         # documentation site
 ```
 
 ## Memory
+
+These files record the original project (its releases, registry PR #7975, machines). They
+explain why the code is as it is; their state and next steps do not apply to this fork.
 
 @.claude/memory/playwright-zed-project.md
 @.claude/memory/new-machine-setup.md
