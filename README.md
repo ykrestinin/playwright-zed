@@ -784,7 +784,7 @@ After a Rust change run `zed: install dev extension` again, then
    cd fixtures/sample-project && zed --foreground .
    ```
 2. `ctrl-shift-p`, run `zed: install dev extension`, choose the repository root.
-3. `zed: extensions` must list **Playwright Debugger 0.10.0**.
+3. `zed: extensions` must list **Playwright Debugger 0.11.0**.
 4. `zed: open settings`, add `"code_lens": "on"`.
 5. Zed 0.218+ asks whether you trust the folder; trust it. (Older Zed instead shows the
    Playwright notification for `sample-project`; click **Run discovery**.) Open

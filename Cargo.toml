@@ -1,6 +1,6 @@
 [package]
 name = "playwright-debugger"
-version = "0.10.0"
+version = "0.11.0"
 edition = "2021"
 license = "MIT"
 description = "Zed extension shell for Playwright Debugger: the Playwright language server and a debug locator"

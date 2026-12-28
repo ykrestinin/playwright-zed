@@ -97,6 +97,9 @@ browser and exits) with `SIGKILL` five seconds later if needed. The automated su
 the kept browser headless by setting `PW_DEBUG_CONTROLLER_HEADLESS=1` in the server's
 environment, so it needs no display.
 
+Added in 0.11.0: configurations with other names than `playwright.config.*`, a choice between
+several in one folder, and configurations that lie beside their tests.
+
 Added in 0.10.0: re-run the failed tests, update snapshots, watch a test, describe or file and
 re-run it on save, pick a locator in the browser and highlight one from the code, the last
 result of a test on hover, workspace symbols for tests, and a results tab. For the tab the
